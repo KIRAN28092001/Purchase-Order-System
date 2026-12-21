@@ -6,6 +6,9 @@ import { fdatetime } from "../lib/format";
 import { rpc } from "../lib/supabase";
 import { Icon } from "./ui";
 
+// Phone bar order: the five most-used screens the user can see.
+const MOBILE = ["/", "/purchase-orders", "/approvals", "/receiving", "/projects", "/vendors", "/settings"];
+
 type Notification = { id: string; title: string; body: string | null; link: string | null; is_read: boolean; created_at: string };
 
 export function Shell({ crumbs, children }: { crumbs: [string, string?][]; children: ReactNode }) {
@@ -49,6 +52,7 @@ export function Shell({ crumbs, children }: { crumbs: [string, string?][]; child
     ["/", "Dashboard", "grid", true],
     ["/projects", "Projects", "folder", true],
     ["/purchase-orders", "Purchase Orders", "file", true],
+    ["/receiving", "Receiving", "truck", can("grn.create")],
     ["/vendors", "Vendors", "store", true],
     ["/approvals", "Approvals", "check", can("po.approve")],
     ["/settings", "Settings", "gear", can("users.manage") || can("settings.manage") || can("numbering.configure")],
@@ -109,7 +113,7 @@ export function Shell({ crumbs, children }: { crumbs: [string, string?][]; child
         <main className="page">{children}</main>
       </div>
       <nav className="mbar">
-        {items.filter((i) => i[3]).slice(0, 5).map(([to, l, ic]) => (
+        {MOBILE.map((to) => items.find((i) => i[0] === to && i[3])).filter((i) => i !== undefined).slice(0, 5).map(([to, l, ic]) => (
           <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => (isActive ? "on" : "")}><Icon n={ic} />{l.split(" ")[0]}</NavLink>
         ))}
       </nav>

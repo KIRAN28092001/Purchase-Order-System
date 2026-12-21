@@ -34,6 +34,7 @@ https://kiran28092001.github.io/Purchase-Order-System/ serves the `gh-pages` bra
 | Projects | List, create and edit (project.manage), members, PO log and committed against contract |
 | Purchase orders | Filterable list, create and edit drafts with a live total, detail with revisions, approval steps, history, print |
 | Approvals | POs whose current level you can decide |
+| Receiving | POs waiting for delivery and recent receipts. On a PO: receive goods by line (partial is fine), record returns with a reason, void a receipt entered in error |
 | Vendors | List, profile, create and edit, tax ID, W-9 and insurance dates (vendor.manage only) |
 | Settings | Users and roles, approval levels, PO number format, cost codes |
 

@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Shell } from "../components/Shell";
 import { Badge, ErrorBox, Field, Icon, Loading, Modal, useToast } from "../components/ui";
 import { PoStatus } from "../components/POTable";
-import { db, loadPeople, q, useLoad, type CostCode, type Line, type PoSummary, type Profile, type Project, type Revision, type Step, type Vendor } from "../lib/data";
+import { ReceivingCard } from "../components/Receiving";
+import { db, loadPeople, q, useLoad, type CostCode, type Line, type PoSummary, type Profile, type Project, type Receipt, type ReceiptLine, type ReceivingLine, type Revision, type Step, type Vendor } from "../lib/data";
 import { fdate, fdatetime, personName, revLabel } from "../lib/format";
 import { money } from "../lib/money";
 import { errText, rpc } from "../lib/supabase";
@@ -12,13 +13,14 @@ type PO = { id: string; po_number: string; project_id: string; vendor_id: string
   project_manager_id: string | null; status: string; approved_revision_no: number | null; approved_total: number;
   issued_at: string | null; closed_at: string | null; close_reason: string | null; voided_at: string | null; void_reason: string | null;
   created_by: string; created_at: string };
-type Actions = { edit?: boolean; submit?: boolean; decide?: boolean; issue?: boolean; revise?: boolean; void?: boolean; close?: boolean };
+type Actions = { edit?: boolean; submit?: boolean; decide?: boolean; issue?: boolean; revise?: boolean; void?: boolean; close?: boolean; receive?: boolean; return?: boolean };
 type History = { created_at: string; action: string; summary: string | null; actor_name: string | null; details: Record<string, unknown> };
 
 type Dialog = null | { kind: "approve" | "reject" | "request_revision" | "submit" | "issue" | "revise" | "void" | "close" };
 
 export function PODetailPage() {
   const { id = "" } = useParams();
+  const [sp] = useSearchParams();
   const nav = useNavigate();
   const toast = useToast();
   const [revNo, setRevNo] = useState<number | null>(null);
@@ -41,12 +43,15 @@ export function PODetailPage() {
       rpc<History[]>("po_history", { p_po: id }),
     ]);
     const revIds = revs.map((r) => r.id);
-    const [lines, steps] = await Promise.all([
+    const [lines, steps, receiving, receipts] = await Promise.all([
       q<Line[]>(db.from("po_lines").select("*").in("revision_id", revIds).order("line_no")),
       q<Step[]>(db.from("po_approval_steps").select("*").in("revision_id", revIds).order("round").order("level")),
+      q<ReceivingLine[]>(db.from("po_receiving").select("*").eq("po_id", id).order("line_no")),
+      q<Receipt[]>(db.from("goods_receipts").select("*").eq("po_id", id).order("created_at", { ascending: false })),
     ]);
+    const rlines = receipts.length ? await q<ReceiptLine[]>(db.from("goods_receipt_lines").select("*").in("receipt_id", receipts.map((g) => g.id))) : [];
     return { po, sum, revs, project, vendor, people, codes: Object.fromEntries(codes.map((c) => [c.id, c])),
-      roles: Object.fromEntries(roles.map((r) => [r.id, r.name])), actions, history, lines, steps };
+      roles: Object.fromEntries(roles.map((r) => [r.id, r.name])), actions, history, lines, steps, receiving, receipts, rlines };
   }, [id]);
 
   if (loading && !data) return <Shell crumbs={[["Purchase Orders", "/purchase-orders"], ["Loading"]]}><Loading /></Shell>;
@@ -124,7 +129,7 @@ export function PODetailPage() {
         <div><div className="l">Committed</div><div className="v num">{money(sum.committed_amount)}</div></div>
         <div><div className="l">Pending approval</div><div className="v num">{money(sum.pending_amount)}</div></div>
         <div><div className="l">Requested by</div><div className="v" style={{ fontSize: 14 }}>{p(po.requested_by)}</div></div>
-        <div><div className="l">Created</div><div className="v" style={{ fontSize: 14 }}>{fdate(po.created_at)}</div><div className="s">by {p(po.created_by)}</div></div>
+        <div><div className="l">Received</div><div className="v num">{money(sum.received_amount)}</div><div className="s">Created {fdate(po.created_at)} by {p(po.created_by)}</div></div>
       </div>
 
       {revs.length > 1 && (
@@ -174,6 +179,8 @@ export function PODetailPage() {
               <div className="row tot"><span>Total</span><span className="num">{money(rev.grand_total)}</span></div>
             </div>
           </div>
+          <ReceivingCard po={po} rows={data.receiving} receipts={data.receipts} lines={data.rlines} people={people}
+            canReceive={Boolean(actions.receive)} canReturn={Boolean(actions.return)} startOpen={sp.get("receive") ? "receipt" : null} onChanged={reload} />
         </div>
         <div className="stack no-print">
           <div className="card">

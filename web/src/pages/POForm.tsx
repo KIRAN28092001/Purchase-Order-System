@@ -8,7 +8,7 @@ import { personName, revLabel, today } from "../lib/format";
 import { calcLine, fmtCents, toCents } from "../lib/money";
 import { errText, rpc } from "../lib/supabase";
 
-type LineForm = { key: string; item_code: string; description: string; quantity: string; unit: string; unit_price: string;
+type LineForm = { key: string; line_key: string; item_code: string; description: string; quantity: string; unit: string; unit_price: string;
   discount_percent: string; tax_percent: string; cost_code_id: string };
 
 const num = (v: number | string | null | undefined) => {
@@ -39,8 +39,11 @@ export function POFormPage() {
         db.from("purchase_orders").select("id,po_number,project_id,vendor_id,department_id,requested_by").eq("id", id).single());
       const revs = await q<Revision[]>(db.from("po_revisions").select("*").eq("po_id", id).in("status", ["draft", "revision_requested"]));
       if (revs.length === 0) throw new Error("This PO has no editable draft. It may be under review or already approved.");
-      const lines = await q<Line[]>(db.from("po_lines").select("*").eq("revision_id", revs[0].id).order("line_no"));
-      existing = { po, rev: revs[0], lines };
+      const [lines, rcv] = await Promise.all([
+        q<Line[]>(db.from("po_lines").select("*").eq("revision_id", revs[0].id).order("line_no")),
+        q<{ line_key: string; net_qty: number }[]>(db.from("po_receiving").select("line_key,net_qty").eq("po_id", id)),
+      ]);
+      existing = { po, rev: revs[0], lines, received: Object.fromEntries(rcv.map((r) => [r.line_key, Number(r.net_qty)])) };
     }
     const out: FormData = { projects, vendors, codes, depts, people, defaultTax: num((taxSetting[0]?.value as string | number) ?? 0), existing };
     return out;
@@ -57,7 +60,7 @@ export function POFormPage() {
 
 type PoHead = { id: string; po_number: string; project_id: string; vendor_id: string; department_id: string | null; requested_by: string };
 type FormData = { projects: Project[]; vendors: Vendor[]; codes: CostCode[]; depts: Department[]; people: Record<string, Profile>;
-  defaultTax: string; existing: null | { po: PoHead; rev: Revision; lines: Line[] } };
+  defaultTax: string; existing: null | { po: PoHead; rev: Revision; lines: Line[]; received: Record<string, number> } };
 
 function Form({ data, me, presetProject }: { data: FormData; me: string; presetProject: string }) {
   const nav = useNavigate();
@@ -84,9 +87,9 @@ function Form({ data, me, presetProject }: { data: FormData; me: string; presetP
     additional_charges: ex ? num(ex.rev.additional_charges) : "", additional_charges_note: ex?.rev.additional_charges_note || "",
     additional_cost_code_id: ex?.rev.additional_cost_code_id || "",
   });
-  const blank = (): LineForm => ({ key: newKey(), item_code: "", description: "", quantity: "1", unit: "EA", unit_price: "", discount_percent: "", tax_percent: data.defaultTax === "0" ? "" : data.defaultTax, cost_code_id: "" });
+  const blank = (): LineForm => ({ key: newKey(), line_key: "", item_code: "", description: "", quantity: "1", unit: "EA", unit_price: "", discount_percent: "", tax_percent: data.defaultTax === "0" ? "" : data.defaultTax, cost_code_id: "" });
   const [lines, setLines] = useState<LineForm[]>(ex ? ex.lines.map((l) => ({
-    key: l.id, item_code: l.item_code || "", description: l.description, quantity: num(l.quantity), unit: l.unit,
+    key: l.id, line_key: l.line_key, item_code: l.item_code || "", description: l.description, quantity: num(l.quantity), unit: l.unit,
     unit_price: num(l.unit_price), discount_percent: num(l.discount_percent) === "0" ? "" : num(l.discount_percent),
     tax_percent: num(l.tax_percent) === "0" ? "" : num(l.tax_percent), cost_code_id: l.cost_code_id })) : [blank()]);
   const [busy, setBusy] = useState(false);
@@ -131,6 +134,8 @@ function Form({ data, me, presetProject }: { data: FormData; me: string; presetP
       const l = lines[i];
       if (!l.description.trim()) return `Line ${i + 1} needs a description.`;
       if (!l.cost_code_id) return `Line ${i + 1} needs a cost code.`;
+      const got = ex?.received[l.line_key] || 0;
+      if (got > 0 && Number(l.quantity.replace(/,/g, "")) < got) return `Line ${i + 1} can't be less than the ${got} already received.`;
       if (!calc[i]) return `Line ${i + 1}: check quantity (more than 0), unit price, and percentages (0 to 100, up to 4 decimals).`;
     }
     if (toCents(h.freight) === null || toCents(h.additional_charges) === null) return "Freight and additional charges must be dollar amounts.";
@@ -141,7 +146,7 @@ function Form({ data, me, presetProject }: { data: FormData; me: string; presetP
 
   const payload = () => ({
     header: { ...h, freight: h.freight.trim() || "0", additional_charges: h.additional_charges.trim() || "0" },
-    lines: lines.map((l) => ({ item_code: l.item_code, description: l.description, quantity: l.quantity.replace(/,/g, ""),
+    lines: lines.map((l) => ({ line_key: l.line_key || null, item_code: l.item_code, description: l.description, quantity: l.quantity.replace(/,/g, ""),
       unit: l.unit, unit_price: l.unit_price.replace(/,/g, ""), discount_percent: l.discount_percent || "0",
       tax_percent: l.tax_percent || "0", cost_code_id: l.cost_code_id })),
   });
@@ -235,7 +240,7 @@ function Form({ data, me, presetProject }: { data: FormData; me: string; presetP
                       <Field label="Cost code" req>{codeSel(l.cost_code_id, (v) => setLine(i, "cost_code_id", v), `Line ${i + 1} cost code`)}</Field>
                     </div>
                     <div className="li-b">
-                      <Field label="Qty"><input className="inp r num" inputMode="decimal" value={l.quantity} onChange={(e) => setLine(i, "quantity", e.target.value)} /></Field>
+                      <Field label="Qty" hint={ex?.received[l.line_key] ? `${ex.received[l.line_key]} received` : undefined}><input className="inp r num" inputMode="decimal" value={l.quantity} onChange={(e) => setLine(i, "quantity", e.target.value)} /></Field>
                       <Field label="Unit"><input className="inp" value={l.unit} maxLength={12} onChange={(e) => setLine(i, "unit", e.target.value.toUpperCase())} /></Field>
                       <Field label="Unit price"><input className="inp r num" inputMode="decimal" value={l.unit_price} placeholder="0.00" onChange={(e) => setLine(i, "unit_price", e.target.value)} /></Field>
                       <Field label="Disc %"><input className="inp r num" inputMode="decimal" value={l.discount_percent} placeholder="0" onChange={(e) => setLine(i, "discount_percent", e.target.value)} /></Field>
@@ -243,7 +248,7 @@ function Form({ data, me, presetProject }: { data: FormData; me: string; presetP
                       <div className="f li-tot"><label className="r" style={{ textAlign: "right" }}>Line total</label><div className="lt num">{c ? fmtCents(c.total) : <span className="faint">-</span>}</div></div>
                     </div>
                   </div>
-                  <button className="iconbtn" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1} onClick={() => { setLines(lines.filter((_, j) => j !== i)); setDirty(true); }}><Icon n="trash" /></button>
+                  <button className="iconbtn" aria-label={`Remove line ${i + 1}`} title={ex?.received[l.line_key] ? "Goods have been received on this line" : undefined} disabled={lines.length === 1 || Boolean(ex?.received[l.line_key])} onClick={() => { setLines(lines.filter((_, j) => j !== i)); setDirty(true); }}><Icon n="trash" /></button>
                 </div>);
             })}
           </section>

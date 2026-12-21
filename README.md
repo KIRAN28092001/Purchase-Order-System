@@ -7,7 +7,8 @@ Procurement and purchase order management for MC Aquatic Construction. It runs o
 - Phase 1 (architecture assessment) and Phase 2 (UI/UX blueprint): done.
 - Phase 3 and the Phase 4 backend: users, roles, projects, vendors, PO numbering, purchase orders, revisions and approvals are live in the procurement Supabase project, with tests. See `docs/setup.md`.
 - Web app: sign-in, dashboard, projects, purchase orders, approvals, vendors and settings. See `web/README.md`. Live at https://kiran28092001.github.io/Purchase-Order-System/
-- Next: goods received, budgets, invoices and payments.
+- Goods received: deliveries, partial deliveries and returns against approved POs, with over-receipt blocked.
+- Next: budgets, invoices and payments.
 
 ## Contents
 

@@ -378,3 +378,6 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 @media (max-width:760px){
   table.t.cards td[data-l]:not(.desc):not(:first-child)::before{content:attr(data-l);display:block;font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em;margin-bottom:1px}
 }
+/* receipts list: text wraps, badge and Void drop below on narrow screens */
+.rlist .t1,.rlist .t2{white-space:normal}
+@media (max-width:760px){.rlist li{flex-wrap:wrap}.rlist li>div:first-child{flex-basis:100%}}

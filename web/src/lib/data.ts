@@ -6,7 +6,7 @@ export type PoSummary = {
   status: string; requested_by: string; project_manager_id: string | null; created_at: string;
   original_amount: number | null; current_amount: number | null; approved_revision_no: number | null;
   committed_amount: number; pending_amount: number; open_revision_no: number | null;
-  open_revision_status: string | null; description: string | null;
+  open_revision_status: string | null; description: string | null; received_amount: number;
 };
 export type Profile = { id: string; email: string; full_name: string; is_active: boolean; job_title: string | null;
   employee_code: string | null; phone: string | null; department_id: string | null; created_at: string };
@@ -29,12 +29,21 @@ export type Revision = {
   subtotal: number; discount_total: number; tax_total: number; grand_total: number; approval_round: number;
   submitted_by: string | null; submitted_at: string | null; approved_at: string | null; created_at: string;
 };
-export type Line = { id: string; revision_id: string; line_no: number; item_code: string | null; description: string;
+export type Line = { id: string; revision_id: string; line_no: number; line_key: string; item_code: string | null; description: string;
   quantity: number; unit: string; unit_price: number; discount_percent: number; tax_percent: number; cost_code_id: string;
   gross_amount: number; discount_amount: number; net_amount: number; tax_amount: number; line_total: number };
 export type Step = { id: string; revision_id: string; round: number; level: number; approver_kind: string;
   approver_role_id: string | null; approver_user_id: string | null; status: string; note: string | null;
   decided_by: string | null; decided_at: string | null; comment: string | null };
+
+export type ReceivingLine = { po_id: string; po_line_id: string; line_key: string; line_no: number; item_code: string | null;
+  description: string; unit: string; ordered_qty: number; line_total: number; received_qty: number; returned_qty: number;
+  net_qty: number; remaining_qty: number; received_amount: number };
+export type Receipt = { id: string; po_id: string; kind: "receipt" | "return"; seq: number; grn_number: string; revision_id: string;
+  received_on: string; delivery_ref: string | null; notes: string | null; reason: string | null; status: "posted" | "voided";
+  voided_at: string | null; voided_by: string | null; void_reason: string | null; created_by: string; created_at: string };
+export type ReceiptLine = { id: string; receipt_id: string; line_key: string; po_line_id: string; quantity: number; amount: number;
+  condition_note: string | null };
 
 /** Small data hook: runs fn, exposes data/error/loading and a reload. Ignores stale responses. */
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {

@@ -111,6 +111,39 @@ await page.waitForSelector(".modal", { state: "detached" });
 await page.screenshot({ path: out("06-po-issued"), fullPage: true });
 step("procurement approved and issued");
 
+// coordinator receives part of the order, hits the over-receipt guard, then returns one
+await login("coord@example.test");
+await page.click("a[href='/receiving']");
+await page.waitForSelector("text=Waiting for delivery");
+await page.screenshot({ path: out("06b-receiving-page") });
+await page.locator("tr", { hasText: poNo }).locator("a:has-text('Receive')").click();
+await page.waitForSelector(".modal >> text=Receive goods on");
+await page.fill(".modal input[aria-label='Line 1 quantity']", "5");
+await page.click(".modal button:has-text('Record receipt')");
+await page.waitForSelector(".modal .err:has-text('over-received')");
+await page.fill(".modal input[aria-label='Line 1 quantity']", "1");
+await page.fill(".modal input[aria-label='Line 2 quantity']", "1.5");
+await page.fill(".modal input[aria-label='Line 2 condition']", "Box dented, pump fine");
+await page.screenshot({ path: out("06c-receive-modal") });
+await page.click(".modal button:has-text('Record receipt')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector(`.list .t1:has-text("${poNo}-R01")`);
+if (!(await page.locator(".b:has-text('Partially Received')").count())) throw new Error("status should be partially received");
+await page.click("button:has-text('Record return')");
+await page.fill(".modal input[aria-label='Line 2 quantity']", "0.5");
+if (!(await page.locator(".modal button:has-text('Record return')").isEnabled())) throw new Error("return button disabled");
+await page.click(".modal button:has-text('Record return')");
+await page.waitForSelector(".modal .err:has-text('reason')");
+await page.fill(".modal input[placeholder^='Damaged']", "Half a case was the wrong model");
+await page.click(".modal button:has-text('Record return')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector(`.list .t1:has-text("${poNo}-RT01")`);
+const recv = await page.locator(".strip > div").nth(5).locator(".v").innerText();
+console.log("received value after receipt and return", recv);
+if (recv !== "$4,465.96") throw new Error("received value should be $4,465.96, got " + recv);
+await page.screenshot({ path: out("06d-po-receiving"), fullPage: true });
+step("coordinator received part, over-receipt blocked, return recorded");
+
 // PM starts a revision that raises the amount
 await login("pm@example.test");
 await page.click("a[href='/purchase-orders']");
