@@ -4,6 +4,7 @@ import { Shell } from "../components/Shell";
 import { Badge, ErrorBox, Field, Icon, Loading, Modal, useToast } from "../components/ui";
 import { PoStatus } from "../components/POTable";
 import { ReceivingCard } from "../components/Receiving";
+import { PoBudgetCard } from "../components/Budget";
 import { db, loadPeople, q, useLoad, type CostCode, type Line, type PoSummary, type Profile, type Project, type Receipt, type ReceiptLine, type ReceivingLine, type Revision, type Step, type Vendor } from "../lib/data";
 import { fdate, fdatetime, personName, revLabel } from "../lib/format";
 import { money } from "../lib/money";
@@ -183,6 +184,7 @@ export function PODetailPage() {
             canReceive={Boolean(actions.receive)} canReturn={Boolean(actions.return)} startOpen={sp.get("receive") ? "receipt" : null} onChanged={reload} />
         </div>
         <div className="stack no-print">
+          <PoBudgetCard poId={po.id} reloadKey={data} />
           <div className="card">
             <div className="card-h"><h3>Approvals{rev.approval_round > 1 ? ` · round ${rev.approval_round}` : ""}</h3></div>
             {steps.length === 0 ? <div className="empty">{rev.status === "draft" ? "Levels are set when the PO is submitted." : "No approval steps."}</div> : (

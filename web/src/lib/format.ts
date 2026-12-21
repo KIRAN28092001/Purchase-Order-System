@@ -22,14 +22,14 @@ export const STATUS_LABEL: Record<string, string> = {
   partially_received: "Partially Received", received: "Received", closed: "Closed", rejected: "Rejected",
   revision_requested: "Revision Requested", on_hold: "On Hold", voided: "Voided",
   superseded: "Superseded", cancelled: "Cancelled", pending: "Pending", skipped: "Skipped",
-  planning: "Planning", active: "Active", completed: "Completed",
+  requested: "Requested", planning: "Planning", active: "Active", completed: "Completed",
 };
 
 export const STATUS_COLOR: Record<string, string> = {
   draft: "gray", under_review: "amber", approved: "green", issued: "blue", partially_received: "blueo",
   received: "green", closed: "dark", rejected: "red", revision_requested: "amber", on_hold: "amber",
   voided: "redo", superseded: "gray", cancelled: "gray", pending: "amber", skipped: "gray",
-  planning: "gray", active: "green", completed: "dark",
+  requested: "amber", planning: "gray", active: "green", completed: "dark",
 };
 
 export const label = (s?: string | null) => (s ? STATUS_LABEL[s] || s : "");

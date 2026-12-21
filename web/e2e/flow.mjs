@@ -40,6 +40,32 @@ await page.screenshot({ path: out("01-pending") });
 await page.click("text=Sign out"); await page.waitForSelector("#em");
 step("inactive user sees waiting screen");
 
+// PM drafts a budget for 24-117, can't lock it; VP locks it
+async function openProject(job) {
+  await page.click("a[href='/projects']"); await page.click(`a:has-text('${job}')`); await page.waitForSelector("text=Contract value");
+}
+await login("pm@example.test");
+await openProject("24-117");
+await page.waitForSelector("text=No budget yet");
+await page.click("button:has-text('Set budget')");
+await page.fill(".modal input[aria-label='01 budget']", "10000");
+await page.fill(".modal input[aria-label='08 budget']", "2,500.5");
+await page.screenshot({ path: out("02a-budget-draft") });
+await page.click(".modal button:has-text('Save draft')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector("text=Draft budget.");
+if (await page.locator("button:has-text('Lock budget')").count()) throw new Error("PM sees Lock budget");
+const draftTotal = await page.locator(".t tfoot td").nth(1).innerText();
+if (draftTotal !== "$12,501") throw new Error("draft budget total " + draftTotal);
+await login("vp@example.test");
+await openProject("24-117");
+await page.click("button:has-text('Lock budget')");
+await page.click(".modal button:has-text('Lock at $12,501')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector("text=Changes go through budget adjustments.");
+if (await page.locator("button:has-text('Edit draft')").count()) throw new Error("draft still editable after lock");
+step("PM drafted the budget, VP locked it");
+
 // coordinator creates and submits a PO
 await login("coord@example.test");
 await page.screenshot({ path: out("02-dashboard-coord") });
@@ -78,6 +104,7 @@ if (previewTotal !== dbTotal) throw new Error("preview total differs from databa
 await page.screenshot({ path: out("04-po-submitted"), fullPage: true });
 // coordinator can't approve own
 if (await page.locator("button:has-text('Approve')").count()) throw new Error("coordinator sees Approve");
+if (await page.locator("h3:has-text('Budget check')").count()) throw new Error("coordinator sees the budget check");
 step("coordinator created and submitted " + poNo);
 
 // PM approves L1
@@ -85,6 +112,9 @@ await login("pm@example.test");
 await page.waitForSelector("text=Waiting for your approval");
 await page.screenshot({ path: out("05-dashboard-pm") });
 await page.click(`a:has-text("${poNo}")`);
+await page.waitForSelector("h3:has-text('Budget check')");
+await page.waitForSelector("text=Within budget");
+await page.screenshot({ path: out("05a-po-budget-check"), fullPage: true });
 await page.click("button:has-text('Approve')");
 await page.click(".modal button:has-text('Approve')");
 await page.waitForSelector("text=Approved", { state: "attached" });
@@ -163,6 +193,27 @@ if (stillCommitted !== dbTotal) throw new Error("commitment changed before revis
 await page.screenshot({ path: out("07-revision-review"), fullPage: true });
 step("revision submitted; commitment unchanged");
 
+// The project budget shows the committed PO, the revision as pending, and takes an adjustment
+await openProject("24-117");
+const row01 = page.locator(".t tbody tr", { hasText: "01 " }).first();
+const c01 = await row01.locator("td[data-l='Committed']").innerText();
+const p01 = await row01.locator("td[data-l='Pending']").innerText();
+console.log("budget 01: committed", c01, "pending", p01);
+if (c01 !== "$8,167") throw new Error("budget committed " + c01);
+if (!p01) throw new Error("revision not shown as pending");
+await page.click("button:has-text('Request adjustment')");
+await page.locator(".modal select[aria-label='Row 1 cost code']").selectOption({ index: 1 });
+await page.fill(".modal input[aria-label='Row 1 change']", "1500");
+await page.locator(".modal select[aria-label='Row 2 cost code']").selectOption({ label: "08 Plumbing" });
+await page.fill(".modal input[aria-label='Row 2 change']", "-500.50");
+await page.fill(".modal textarea", "Second filter added by owner");
+await page.screenshot({ path: out("09a-budget-adjustment") });
+await page.click(".modal button:has-text('Request adjustment')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector(".list .t1:has-text('24-117-BA01')");
+if (await page.locator("li", { hasText: "24-117-BA01" }).locator("button:has-text('Approve')").count()) throw new Error("PM can approve own adjustment");
+step("PM requested budget adjustment 24-117-BA01");
+
 // list, projects, vendors, settings
 await page.click("a[href='/purchase-orders']"); await page.waitForSelector("table.t");
 await page.screenshot({ path: out("08-po-list") });
@@ -171,6 +222,20 @@ await page.screenshot({ path: out("09-project"), fullPage: true });
 await page.click("a[href='/vendors']"); await page.waitForSelector("text=Pacific Pool Supply");
 await page.screenshot({ path: out("10-vendors") });
 if (await page.locator("a[href='/settings']").count()) throw new Error("PM sees settings");
+
+// VP approves the adjustment
+await login("vp@example.test");
+await openProject("24-117");
+await page.locator("li", { hasText: "24-117-BA01" }).locator("button:has-text('Approve')").click();
+await page.click(".modal button:has-text('Approve')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector("text=Approved by Val President");
+const b01 = await page.locator(".t tbody tr", { hasText: "01 " }).first().locator("td[data-l='Budget']").innerText();
+const tot = await page.locator(".t tfoot td").nth(1).innerText();
+console.log("after adjustment: 01 budget", b01, "total", tot);
+if (b01 !== "$11,500" || tot !== "$13,500") throw new Error("adjustment not applied");
+await page.screenshot({ path: out("09b-budget-after"), fullPage: true });
+step("VP approved the adjustment");
 
 // admin activates the new user
 await login("admin@example.test");
@@ -197,6 +262,10 @@ await page.click(`a:has-text("${poNo}")`); await page.waitForSelector("h1.num");
 await page.screenshot({ path: out("14-mobile-po"), fullPage: true });
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 console.log("mobile horizontal overflow px", overflow);
+await page.goto(BASE + "/projects"); await page.click("a:has-text('24-117')"); await page.waitForSelector("text=Budget adjustments");
+await page.screenshot({ path: out("15-mobile-project"), fullPage: true });
+const overflow2 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+console.log("mobile project overflow px", overflow2);
 
 console.log("ERRORS", errors.length ? errors : "none");
 await browser.close();

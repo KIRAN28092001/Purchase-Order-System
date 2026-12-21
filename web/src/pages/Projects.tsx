@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Shell } from "../components/Shell";
 import { POTable } from "../components/POTable";
+import { BudgetCard } from "../components/Budget";
 import { Badge, Empty, ErrorBox, Field, Icon, Loading, Meter, Modal, Stat, useToast } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { db, loadPeople, q, useLoad, type PoSummary, type Profile, type Project, type ProjectSummary } from "../lib/data";
@@ -147,7 +148,8 @@ export function ProjectPage() {
         <Stat l="Project manager" v={personName(people[proj.project_manager_id || ""]) || "None"} />
         <Stat l="Dates" v={proj.start_date ? fdate(proj.start_date) : "Not set"} s={proj.end_date ? `to ${fdate(proj.end_date)}` : undefined} />
       </div>
-      {contract > 0n && <div className="card card-b" style={{ marginBottom: 16 }}><div className="faint" style={{ fontSize: 12.5, marginBottom: 6 }}>Committed of contract value. Budgets by cost code come in a later phase.</div><Meter pct={pct} /></div>}
+      {contract > 0n && <div className="card card-b" style={{ marginBottom: 16 }}><div className="faint" style={{ fontSize: 12.5, marginBottom: 6 }}>Committed of contract value</div><Meter pct={pct} /></div>}
+      <div style={{ marginBottom: 16 }}><BudgetCard projectId={proj.id} jobNumber={proj.job_number} /></div>
       <div className="card">
         <div className="card-h"><h3>Purchase orders</h3></div>
         <POTable rows={pos} showJob={false} empty="No purchase orders on this project yet." />

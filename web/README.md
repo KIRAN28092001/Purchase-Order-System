@@ -31,9 +31,9 @@ https://kiran28092001.github.io/Purchase-Order-System/ serves the `gh-pages` bra
 |---|---|
 | Sign in | Email and password, password reset. No self sign-up: an administrator adds people. |
 | Dashboard | Committed, pending approval, open POs and drafts across the projects you can see; your approval queue; recent POs |
-| Projects | List, create and edit (project.manage), members, PO log and committed against contract |
+| Projects | List, create and edit (project.manage), members, PO log and committed against contract. Budget by cost code: draft, lock, request and approve adjustments |
 | Purchase orders | Filterable list, create and edit drafts with a live total, detail with revisions, approval steps, history, print |
-| Approvals | POs whose current level you can decide |
+| Approvals | POs whose current level you can decide. On a PO, a budget check shows what it does to each cost code's budget (a warning, never a block) |
 | Receiving | POs waiting for delivery and recent receipts. On a PO: receive goods by line (partial is fine), record returns with a reason, void a receipt entered in error |
 | Vendors | List, profile, create and edit, tax ID, W-9 and insurance dates (vendor.manage only) |
 | Settings | Users and roles, approval levels, PO number format, cost codes |
@@ -42,7 +42,7 @@ The live total on the PO form uses the same rounding as the database (half-up to
 
 ## Browser test
 
-`web/e2e/run.sh` builds a throwaway local database, runs PostgREST and a small fake of the Supabase auth endpoints, then walks through the PO flow in Chromium with fake users: sign-in errors, an inactive account, create and submit, two approval levels, issue, a revision that leaves the commitment unchanged until approved, admin settings and a phone-sized screen. It never connects to a Supabase project.
+`web/e2e/run.sh` builds a throwaway local database, runs PostgREST and a small fake of the Supabase auth endpoints, then walks through the PO flow in Chromium with fake users: sign-in errors, an inactive account, create and submit, two approval levels, a budget drafted by the PM and locked by the VP, issue, a budget adjustment requested and approved, a revision that leaves the commitment unchanged until approved, admin settings and a phone-sized screen. It never connects to a Supabase project.
 
 ```bash
 PGHOST=<socket dir> PGPORT=<port> POSTGREST=<path to postgrest 12> web/e2e/run.sh
