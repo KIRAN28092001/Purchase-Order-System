@@ -19,7 +19,7 @@ React and TypeScript, built with Vite. It talks to the procurement Supabase proj
    cd web && npm install && npm run dev
    ```
 
-3. `npm run build` writes a static site to `web/dist`. Any static host works. Send every path to `index.html` so links like `/purchase-orders/<id>` load. In Supabase, Authentication, URL Configuration, set the site URL to where it's hosted so password reset links come back to it.
+3. `npm run build` writes a static site to `web/dist`. To serve it under a sub-path, set `BASE_PATH`, for example `BASE_PATH=/purchase-order-system/ npm run build` for GitHub Pages, then copy `dist/index.html` to `dist/404.html`. Any static host works. Send every path to `index.html` so links like `/purchase-orders/<id>` load. In Supabase, Authentication, URL Configuration, set the site URL to where it's hosted so password reset links come back to it.
 
 ## What's in it
 

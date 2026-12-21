@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import type { PoSummary } from "../lib/data";
 import { fdate, revLabel } from "../lib/format";
 import { money } from "../lib/money";
@@ -29,7 +29,7 @@ export function POTable({ rows, empty = "No purchase orders yet.", showJob = tru
         <tbody>
           {rows.map((p) => (
             <tr key={p.id} onClick={() => nav(`/purchase-orders/${p.id}`)} style={{ cursor: "pointer" }}>
-              <td data-l="PO number"><a className="idlink" href={`/purchase-orders/${p.id}`} onClick={(e) => { e.preventDefault(); nav(`/purchase-orders/${p.id}`); }}>{p.po_number}</a></td>
+              <td data-l="PO number"><Link className="idlink" to={`/purchase-orders/${p.id}`} onClick={(e) => e.stopPropagation()}>{p.po_number}</Link></td>
               {showJob && <td data-l="Job">{p.job_number}</td>}
               <td data-l="Vendor">{p.vendor_name}</td>
               <td data-l="Description" className="desc" style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.description}</td>
