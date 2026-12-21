@@ -15,6 +15,7 @@ import { ApprovalsPage } from "./pages/Approvals";
 import { VendorsPage, VendorPage } from "./pages/Vendors";
 import { SettingsPage } from "./pages/Settings";
 import { ReceivingPage } from "./pages/Receiving";
+import { InvoicesPage } from "./pages/Invoices";
 
 function Gate({ children }: { children: ReactNode }) {
   const { session, access, loading, recovering } = useAuth();
@@ -41,6 +42,7 @@ function App() {
             <Route path="/purchase-orders/:id/edit" element={<POFormPage />} />
             <Route path="/approvals" element={<ApprovalsPage />} />
             <Route path="/receiving" element={<ReceivingPage />} />
+            <Route path="/invoices" element={<InvoicesPage />} />
             <Route path="/vendors" element={<VendorsPage />} />
             <Route path="/vendors/:id" element={<VendorPage />} />
             <Route path="/settings" element={<SettingsPage />} />

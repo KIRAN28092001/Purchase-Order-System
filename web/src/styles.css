@@ -240,6 +240,9 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 .sum .row span:first-child{color:var(--text-2)}
 .sum .tot{border-top:1px solid var(--border);margin-top:8px;padding-top:12px;font-size:15px;font-weight:600}
 .sum .tot span:first-child{color:var(--text)}
+.exc{margin:6px 0 2px;padding-left:18px;font-size:12.5px;color:#7a1a12}
+.exc.faint{color:var(--faint, #8a94a6)}
+.exc li{margin:2px 0}
 .callout{display:flex;gap:10px;padding:11px 12px;border-radius:8px;font-size:12.5px;margin-top:14px}
 .callout.amber{background:var(--amber-bg);color:#6b4100}
 .callout.blue{background:var(--blue-bg);color:#1b3f8c}

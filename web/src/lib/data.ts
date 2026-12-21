@@ -7,6 +7,7 @@ export type PoSummary = {
   original_amount: number | null; current_amount: number | null; approved_revision_no: number | null;
   committed_amount: number; pending_amount: number; open_revision_no: number | null;
   open_revision_status: string | null; description: string | null; received_amount: number;
+  invoiced_amount: number; on_hold_amount: number;
 };
 export type Profile = { id: string; email: string; full_name: string; is_active: boolean; job_title: string | null;
   employee_code: string | null; phone: string | null; department_id: string | null; created_at: string };

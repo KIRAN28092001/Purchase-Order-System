@@ -168,11 +168,56 @@ await page.fill(".modal input[placeholder^='Damaged']", "Half a case was the wro
 await page.click(".modal button:has-text('Record return')");
 await page.waitForSelector(".modal", { state: "detached" });
 await page.waitForSelector(`.list .t1:has-text("${poNo}-RT01")`);
-const recv = await page.locator(".strip > div").nth(5).locator(".v").innerText();
+const recv = await page.locator(".strip > div").nth(4).locator(".v").innerText();
 console.log("received value after receipt and return", recv);
 if (recv !== "$4,465.96") throw new Error("received value should be $4,465.96, got " + recv);
 await page.screenshot({ path: out("06d-po-receiving"), fullPage: true });
 step("coordinator received part, over-receipt blocked, return recorded");
+
+// accounting records a matched invoice, then one that bills goods not yet received
+await login("acct@example.test");
+await page.click("a[href='/invoices']"); await page.waitForSelector("text=No invoices yet");
+await page.click("a[href='/purchase-orders']"); await page.click(`a:has-text("${poNo}")`);
+await page.click("button:has-text('Record invoice')");
+await page.fill(".modal input[maxlength='60']", "PPS-5521");
+await page.click(".modal button:has-text('Fill received, not yet billed')");
+const invPreview = await page.locator(".modal .mf .num").innerText();
+console.log("invoice preview", invPreview);
+if (invPreview !== "Total $4,465.96") throw new Error("invoice preview should match received value");
+if (await page.locator(".modal .callout.amber").count()) throw new Error("clean invoice warns");
+await page.screenshot({ path: out("06e-invoice-modal") });
+await page.click(".modal button:has-text('Record invoice')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector(`li:has-text("${poNo}-INV01") >> text=Approved`);
+await page.click("button:has-text('Record invoice')");
+await page.fill(".modal input[maxlength='60']", "PPS-5521");
+await page.fill(".modal input[aria-label='Line 1 quantity']", "1");
+await page.waitForSelector(".modal .callout.amber:has-text('This will go on hold')");
+await page.click(".modal button:has-text('Record invoice')");
+await page.waitForSelector(".modal .err:has-text('already has invoice PPS-5521')");
+await page.fill(".modal input[maxlength='60']", "PPS-5522");
+await page.click(".modal button:has-text('Record invoice')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector(`li:has-text("${poNo}-INV02") >> text=On Hold`);
+await page.waitForSelector("text=Line 1 bills 1, but 1 received and 1 already billed");
+if (await page.locator(`li:has-text("${poNo}-INV02") button:has-text('Release')`).count()) throw new Error("recorder can release own invoice");
+const invoiced = await page.locator(".strip > div").nth(5).locator(".v").innerText();
+console.log("invoiced", invoiced);
+if (invoiced !== "$7,031.93") throw new Error("invoiced should be $7,031.93, got " + invoiced);
+await page.screenshot({ path: out("06f-po-invoices"), fullPage: true });
+step("accounting recorded INV01 (matched) and INV02 (on hold)");
+
+// admin releases the held invoice
+await login("admin@example.test");
+await page.click("a[href='/invoices']"); await page.waitForSelector(`text=${poNo}-INV02`);
+await page.screenshot({ path: out("06g-invoices-page") });
+await page.click(`a:has-text("${poNo}-INV02")`);
+await page.locator(`li:has-text("${poNo}-INV02")`).locator("button:has-text('Release')").click();
+await page.fill(".modal textarea", "Second filter delivered Friday, confirmed by PM");
+await page.click(".modal button:has-text('Release')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector("text=Released by Alex Admin");
+step("admin released INV02");
 
 // PM starts a revision that raises the amount
 await login("pm@example.test");
@@ -264,6 +309,11 @@ const overflow = await page.evaluate(() => document.documentElement.scrollWidth 
 console.log("mobile horizontal overflow px", overflow);
 await page.goto(BASE + "/projects"); await page.click("a:has-text('24-117')"); await page.waitForSelector("text=Budget adjustments");
 await page.screenshot({ path: out("15-mobile-project"), fullPage: true });
+const overflowP = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+await page.goto(BASE + "/invoices"); await page.waitForSelector("text=Approved for payment");
+await page.screenshot({ path: out("16-mobile-invoices"), fullPage: true });
+const overflow3 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+console.log("mobile invoices overflow px", overflow3, "project", overflowP);
 const overflow2 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 console.log("mobile project overflow px", overflow2);
 

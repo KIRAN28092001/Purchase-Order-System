@@ -5,16 +5,18 @@ import { Badge, ErrorBox, Field, Icon, Loading, Modal, useToast } from "../compo
 import { PoStatus } from "../components/POTable";
 import { ReceivingCard } from "../components/Receiving";
 import { PoBudgetCard } from "../components/Budget";
+import { InvoicesCard, type Invoice, type InvoiceLine, type InvoicingLine } from "../components/Invoices";
 import { db, loadPeople, q, useLoad, type CostCode, type Line, type PoSummary, type Profile, type Project, type Receipt, type ReceiptLine, type ReceivingLine, type Revision, type Step, type Vendor } from "../lib/data";
 import { fdate, fdatetime, personName, revLabel } from "../lib/format";
 import { money } from "../lib/money";
 import { errText, rpc } from "../lib/supabase";
+import { useAuth } from "../lib/auth";
 
 type PO = { id: string; po_number: string; project_id: string; vendor_id: string; department_id: string | null; requested_by: string;
   project_manager_id: string | null; status: string; approved_revision_no: number | null; approved_total: number;
   issued_at: string | null; closed_at: string | null; close_reason: string | null; voided_at: string | null; void_reason: string | null;
   created_by: string; created_at: string };
-type Actions = { edit?: boolean; submit?: boolean; decide?: boolean; issue?: boolean; revise?: boolean; void?: boolean; close?: boolean; receive?: boolean; return?: boolean };
+type Actions = { edit?: boolean; submit?: boolean; decide?: boolean; issue?: boolean; revise?: boolean; void?: boolean; close?: boolean; receive?: boolean; return?: boolean; invoice?: boolean; credit?: boolean; resolve?: boolean };
 type History = { created_at: string; action: string; summary: string | null; actor_name: string | null; details: Record<string, unknown> };
 
 type Dialog = null | { kind: "approve" | "reject" | "request_revision" | "submit" | "issue" | "revise" | "void" | "close" };
@@ -24,6 +26,7 @@ export function PODetailPage() {
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const toast = useToast();
+  const { can } = useAuth();
   const [revNo, setRevNo] = useState<number | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [text, setText] = useState("");
@@ -44,15 +47,18 @@ export function PODetailPage() {
       rpc<History[]>("po_history", { p_po: id }),
     ]);
     const revIds = revs.map((r) => r.id);
-    const [lines, steps, receiving, receipts] = await Promise.all([
+    const [lines, steps, receiving, receipts, invoicing, invoices] = await Promise.all([
       q<Line[]>(db.from("po_lines").select("*").in("revision_id", revIds).order("line_no")),
       q<Step[]>(db.from("po_approval_steps").select("*").in("revision_id", revIds).order("round").order("level")),
       q<ReceivingLine[]>(db.from("po_receiving").select("*").eq("po_id", id).order("line_no")),
       q<Receipt[]>(db.from("goods_receipts").select("*").eq("po_id", id).order("created_at", { ascending: false })),
+      q<InvoicingLine[]>(db.from("po_invoicing").select("*").eq("po_id", id).order("line_no")),
+      q<Invoice[]>(db.from("vendor_invoices").select("*").eq("po_id", id).order("created_at", { ascending: false })),
     ]);
+    const ilines = invoices.length ? await q<InvoiceLine[]>(db.from("vendor_invoice_lines").select("*").in("invoice_id", invoices.map((i) => i.id))) : [];
     const rlines = receipts.length ? await q<ReceiptLine[]>(db.from("goods_receipt_lines").select("*").in("receipt_id", receipts.map((g) => g.id))) : [];
     return { po, sum, revs, project, vendor, people, codes: Object.fromEntries(codes.map((c) => [c.id, c])),
-      roles: Object.fromEntries(roles.map((r) => [r.id, r.name])), actions, history, lines, steps, receiving, receipts, rlines };
+      roles: Object.fromEntries(roles.map((r) => [r.id, r.name])), actions, history, lines, steps, receiving, receipts, rlines, invoicing, invoices, ilines };
   }, [id]);
 
   if (loading && !data) return <Shell crumbs={[["Purchase Orders", "/purchase-orders"], ["Loading"]]}><Loading /></Shell>;
@@ -104,7 +110,7 @@ export function PODetailPage() {
       <div className="ph">
         <div>
           <h1 className="num">{po.po_number}</h1>
-          <p style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><PoStatus po={sum} /> <span>{vendor.name}</span> · <Link to={`/projects/${project.id}`}>{project.job_number} {project.name}</Link></p>
+          <p style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><PoStatus po={sum} /> <span>{vendor.name}</span> · <span>Requested by {p(po.requested_by)}</span> · <Link to={`/projects/${project.id}`}>{project.job_number} {project.name}</Link></p>
         </div>
         <div className="acts no-print">
           {actions.decide && <>
@@ -129,8 +135,8 @@ export function PODetailPage() {
         <div><div className="l">Current approved</div><div className="v num">{po.approved_revision_no !== null ? money(po.approved_total) : "None yet"}</div><div className="s">{po.approved_revision_no !== null ? revLabel(po.approved_revision_no) : ""}</div></div>
         <div><div className="l">Committed</div><div className="v num">{money(sum.committed_amount)}</div></div>
         <div><div className="l">Pending approval</div><div className="v num">{money(sum.pending_amount)}</div></div>
-        <div><div className="l">Requested by</div><div className="v" style={{ fontSize: 14 }}>{p(po.requested_by)}</div></div>
         <div><div className="l">Received</div><div className="v num">{money(sum.received_amount)}</div><div className="s">Created {fdate(po.created_at)} by {p(po.created_by)}</div></div>
+        <div><div className="l">Invoiced</div><div className="v num">{can("finance.view") || can("invoice.record") ? money(sum.invoiced_amount) : "Not shown"}</div>{Number(sum.on_hold_amount) > 0 && <div className="s" style={{ color: "var(--amber)" }}>{money(sum.on_hold_amount)} on hold</div>}</div>
       </div>
 
       {revs.length > 1 && (
@@ -182,6 +188,11 @@ export function PODetailPage() {
           </div>
           <ReceivingCard po={po} rows={data.receiving} receipts={data.receipts} lines={data.rlines} people={people}
             canReceive={Boolean(actions.receive)} canReturn={Boolean(actions.return)} startOpen={sp.get("receive") ? "receipt" : null} onChanged={reload} />
+          {(() => { const appr = revs.find((r) => r.status === "approved"); return appr && (
+            <InvoicesCard po={{ id: po.id, po_number: po.po_number, approved_total: po.approved_total, freight: appr.freight,
+              additional_charges: appr.additional_charges, payment_terms: vendor.payment_terms }} rows={data.invoicing} invoices={data.invoices}
+              lines={data.ilines} people={people} canInvoice={Boolean(actions.invoice)} canCredit={Boolean(actions.credit)}
+              canResolve={Boolean(actions.resolve)} onChanged={reload} />); })()}
         </div>
         <div className="stack no-print">
           <PoBudgetCard poId={po.id} reloadKey={data} />

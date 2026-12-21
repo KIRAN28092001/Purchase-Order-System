@@ -9,7 +9,8 @@ Procurement and purchase order management for MC Aquatic Construction. It runs o
 - Web app: sign-in, dashboard, projects, purchase orders, approvals, vendors and settings. See `web/README.md`. Live at https://kiran28092001.github.io/Purchase-Order-System/
 - Goods received: deliveries, partial deliveries and returns against approved POs, with over-receipt blocked.
 - Budgets: a budget per project and cost code, locked as the baseline, changed only through approved adjustments. Committed, pending and received by cost code, with alerts at 75%, 90% and 100%.
-- Next: invoices and payments.
+- Invoices: vendor invoices and credit notes on a PO, matched to what was received and the PO price. A clean match is approved for payment. A mismatch goes on hold until a second person releases or rejects it.
+- Next: payments.
 
 ## Contents
 

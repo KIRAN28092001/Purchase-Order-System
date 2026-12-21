@@ -13,8 +13,9 @@ The procurement database runs in its own Supabase project, separate from the MCA
 | `20261222001000_app_support` | Read helpers for the web app (`my_access`, `po_actions`, `my_approval_queue`, `po_history`) and the `project_summary` and `vendor_summary` views |
 | `20261223000100_receiving` | Goods received and returns to vendor (`record_goods_receipt`, `void_goods_receipt`), the `po_receiving` view, stable line keys across PO revisions, and `received_amount` on `po_summary` |
 | `20261224000100_budgets` | Budgets by project and cost code, locking, budget adjustments with approval, threshold alerts, and the read functions `budget_summary`, `po_budget_impact` and `project_budget_info` |
+| `20261225000100_invoices` | Vendor invoices and credit notes (`record_vendor_invoice`, `decide_vendor_invoice`, `void_vendor_invoice`), matching against receiving and the PO, retainage, the `po_invoicing` view, and invoiced amounts on `po_summary` and `budget_summary` |
 
-Not built yet: invoices, payments, reconciliation and documents. The web app is in `web/` (see `web/README.md`). See the roadmap in `phase-1-architecture-assessment.md`.
+Not built yet: payments, reconciliation and documents. The web app is in `web/` (see `web/README.md`). See the roadmap in `phase-1-architecture-assessment.md`.
 
 ## Security settings to change in the Supabase dashboard
 
@@ -40,6 +41,8 @@ select id, 'administrator' from public.profiles where email = lower('<their emai
 - Over-receipt tolerance: 0%, so a line can't be received past its ordered quantity (`over_receipt_tolerance_percent` in `app_settings`).
 - Budgets: the project manager or anyone with budget rights (Administrator, President, Vice President) drafts a budget. Only budget rights can lock it or approve an adjustment, and nobody approves their own. Budgets are visible only to roles with financial visibility on the project.
 - Budget alerts: 75%, 90% and 100% of a cost code's budget committed (`budget_alert_thresholds` in `app_settings`). Each threshold alerts once per cost code. Spending on a cost code with no budget alerts once. Alerts start when the budget is locked.
+- Invoice matching: an invoice goes on hold if it bills more than was received or ordered, a price after discount above the PO (`invoice_price_tolerance_percent`, 0), a different tax rate, freight or charges above the PO, a running total above the approved total (`invoice_total_tolerance_amount`, 0), or has the same vendor, date and amount as another invoice. Someone with `reconcile.resolve` (Administrator, Accounting) releases or rejects it, and it can't be the person who recorded it. Credit notes can't credit more than has been billed.
+- Due dates come from the vendor's terms ("Net 30" is 30 days after the invoice date) unless one is entered.
 - Settings table: company details for PO documents, default tax percent, budget alert thresholds, time zone (`Pacific/Honolulu`).
 
 ## Running the tests locally

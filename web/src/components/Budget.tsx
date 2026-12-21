@@ -9,6 +9,7 @@ export type BudgetRow = {
   project_id: string; cost_code_id: string | null; code: string | null; name: string;
   original_amount: number; adjustment_amount: number; budget_amount: number; committed_amount: number;
   pending_amount: number; received_amount: number; remaining_amount: number; used_percent: number | null;
+  invoiced_amount: number;
 };
 type AdjLine = { cost_code_id: string; code: string; name: string; amount: number };
 type Adjustment = {
@@ -57,6 +58,7 @@ export function BudgetCard({ projectId, jobNumber, onChanged }: { projectId: str
   const { info, rows, codes } = data;
   const budget = sum(rows, "budget_amount"), committed = sum(rows, "committed_amount");
   const pending = sum(rows, "pending_amount"), received = sum(rows, "received_amount");
+  const invoiced = sum(rows, "invoiced_amount");
   const pct = (b: bigint, c: bigint) => (b > 0n ? Number((c * 10000n) / b) / 10000 : 0);
 
   return (
@@ -73,7 +75,7 @@ export function BudgetCard({ projectId, jobNumber, onChanged }: { projectId: str
         <div className="empty">No budget yet.{info.can_draft ? " Set amounts by cost code, then lock it as the baseline." : ""}</div>
       ) : (
         <div className="tw"><table className="t cards tight">
-          <thead><tr><th>Cost code</th><th className="r">Budget</th><th className="r">Committed</th><th className="r">Pending</th><th className="r">Received</th><th className="r">Remaining</th><th style={{ width: 150 }}>Used</th></tr></thead>
+          <thead><tr><th>Cost code</th><th className="r">Budget</th><th className="r">Committed</th><th className="r">Pending</th><th className="r">Received</th><th className="r">Invoiced</th><th className="r">Remaining</th><th style={{ width: 150 }}>Used</th></tr></thead>
           <tbody>{rows.map((r) => {
             const b = centsOf(r.budget_amount), rem = centsOf(r.remaining_amount);
             return (
@@ -84,6 +86,7 @@ export function BudgetCard({ projectId, jobNumber, onChanged }: { projectId: str
                 <td data-l="Committed" className="r num">{money(r.committed_amount, false)}</td>
                 <td data-l="Pending" className="r num">{Number(r.pending_amount) ? money(r.pending_amount, false) : ""}</td>
                 <td data-l="Received" className="r num">{Number(r.received_amount) ? money(r.received_amount, false) : ""}</td>
+                <td data-l="Invoiced" className="r num">{Number(r.invoiced_amount) ? money(r.invoiced_amount, false) : ""}</td>
                 <td data-l="Remaining" className="r num" style={rem < 0n ? { color: "var(--red)", fontWeight: 600 } : undefined}>{fmtCents(rem, false)}</td>
                 <td data-l="Used">{b > 0n ? <Meter pct={pct(b, centsOf(r.committed_amount))} />
                   : Number(r.committed_amount) > 0 ? <Badge s="rejected" text="No budget" /> : <span className="faint">None</span>}</td>
@@ -95,6 +98,7 @@ export function BudgetCard({ projectId, jobNumber, onChanged }: { projectId: str
             <td data-l="Committed" className="r num">{fmtCents(committed, false)}</td>
             <td data-l="Pending" className="r num">{pending ? fmtCents(pending, false) : ""}</td>
             <td data-l="Received" className="r num">{received ? fmtCents(received, false) : ""}</td>
+            <td data-l="Invoiced" className="r num">{invoiced ? fmtCents(invoiced, false) : ""}</td>
             <td data-l="Remaining" className="r num" style={budget - committed < 0n ? { color: "var(--red)" } : undefined}>{fmtCents(budget - committed, false)}</td>
             <td data-l="Used">{budget > 0n && <Meter pct={pct(budget, committed)} />}</td>
           </tr></tfoot>
@@ -102,7 +106,7 @@ export function BudgetCard({ projectId, jobNumber, onChanged }: { projectId: str
       )}
       <div className="card-b faint" style={{ fontSize: 12.5, paddingTop: 10 }}>
         {info.locked_at ? `Locked ${fdate(info.locked_at)}${info.locked_by ? ` by ${info.locked_by}` : ""}. Changes go through budget adjustments.`
-          : "Draft budget. It counts once it is locked as the baseline."} Committed is approved POs. Pending is POs and change orders in review, counted by how much they change.
+          : "Draft budget. It counts once it is locked as the baseline."} Committed is approved POs. Pending is POs and change orders in review, counted by how much they change. Invoiced is vendor invoices less credit notes.
       </div>
       {info.adjustments.length > 0 && <Adjustments list={info.adjustments} canDecide={info.can_decide} onChanged={done} />}
       {dialog === "draft" && <DraftModal projectId={projectId} jobNumber={jobNumber} rows={rows} codes={codes} onClose={() => setDialog(null)} onDone={done} />}
