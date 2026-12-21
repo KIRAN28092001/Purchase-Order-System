@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Shell } from "../components/Shell";
-import { invoiceBadge, type Invoice } from "../components/Invoices";
+import { invoiceBadge, PaidNote, type Balance, type Invoice } from "../components/Invoices";
 import { Empty, ErrorBox, Icon, Kpi, Loading } from "../components/ui";
 import { db, q, useLoad } from "../lib/data";
 import { fdate, today } from "../lib/format";
@@ -15,9 +15,16 @@ const FILTERS: [string, string][] = [["on_hold", "On hold"], ["approved", "Appro
 export function InvoicesPage() {
   const [filter, setFilter] = useState("on_hold");
   const [text, setText] = useState("");
-  const { data, error, loading, reload } = useLoad(() => q<Row[]>(db.from("vendor_invoices")
-    .select("*, purchase_orders(po_number), vendors(name), projects(job_number)")
-    .order("created_at", { ascending: false }).limit(500)), []);
+  const { data: loaded, error, loading, reload } = useLoad(async () => {
+    const [rows, balances] = await Promise.all([
+      q<Row[]>(db.from("vendor_invoices").select("*, purchase_orders(po_number), vendors(name), projects(job_number)")
+        .order("created_at", { ascending: false }).limit(500)),
+      q<Balance[]>(db.from("invoice_balances").select("*")),
+    ]);
+    return { rows, bal: Object.fromEntries(balances.map((b) => [b.invoice_id, b])) as Record<string, Balance> };
+  }, []);
+  const data = loaded?.rows;
+  const bal = loaded?.bal || {};
   const all = data || [];
   const t = text.trim().toLowerCase();
   const rows = useMemo(() => all.filter((i) => (filter === "all" || (filter === "closed" ? ["rejected", "voided"].includes(i.status) : i.status === filter))
@@ -26,8 +33,9 @@ export function InvoicesPage() {
   const held = all.filter((i) => i.status === "on_hold");
   const approved = all.filter((i) => i.status === "approved" && i.kind === "invoice");
   const credits = all.filter((i) => i.status === "approved" && i.kind === "credit_note");
-  const sumOf = (xs: Invoice[], k: "total" | "payable_amount" | "retainage_amount") => xs.reduce((a, i) => a + centsOf(i[k]), 0n);
-  const overdue = approved.filter((i) => i.due_date < today());
+  const sumOf = (xs: Invoice[], k: "total") => xs.reduce((a, i) => a + centsOf(i[k]), 0n);
+  const open = (xs: Invoice[], k: "open_payable" | "open_retainage" | "credit_open") => xs.reduce((a, i) => a + centsOf(bal[i.id]?.[k]), 0n);
+  const overdue = approved.filter((i) => i.due_date < today() && Number(bal[i.id]?.open_payable) > 0);
 
   return (
     <Shell crumbs={[["Invoices"]]}>
@@ -35,9 +43,9 @@ export function InvoicesPage() {
       {loading && !data ? <Loading /> : error ? <ErrorBox msg={error} retry={reload} /> : <>
         <div className="grid g4" style={{ marginBottom: 16 }}>
           <Kpi l="On hold" v={fmtCents(sumOf(held, "total"), false)} s={`${held.length} to review`} color="var(--amber)" />
-          <Kpi l="Approved for payment" v={fmtCents(sumOf(approved, "payable_amount") - sumOf(credits, "total"), false)} s={`${approved.length} invoices, credits taken off`} color="var(--accent)" />
-          <Kpi l="Past due" v={fmtCents(sumOf(overdue, "payable_amount"), false)} s={`${overdue.length} past the due date`} color="var(--red)" />
-          <Kpi l="Retainage held" v={fmtCents(sumOf(approved, "retainage_amount"), false)} s="Released with payments" color="#6b7280" />
+          <Kpi l="Open to pay" v={fmtCents(open(approved, "open_payable") - open(credits, "credit_open"), false)} s={`${approved.filter((i) => Number(bal[i.id]?.open_payable) > 0).length} approved invoices, less open credits`} color="var(--accent)" />
+          <Kpi l="Past due" v={fmtCents(open(overdue, "open_payable"), false)} s={`${overdue.length} past the due date`} color="var(--red)" />
+          <Kpi l="Retainage held" v={fmtCents(open(approved, "open_retainage"), false)} s="Released with a payment" color="#6b7280" />
         </div>
         <div className="card">
           <div className="toolbar">
@@ -48,7 +56,7 @@ export function InvoicesPage() {
             <div className="tw"><table className="t cards">
               <thead><tr><th>Number</th><th>Vendor</th><th>PO</th><th>Dated</th><th>Due</th><th className="r">Total</th><th className="r">Payable</th><th>Status</th></tr></thead>
               <tbody>{rows.map((i) => {
-                const late = i.status === "approved" && i.kind === "invoice" && i.due_date < today();
+                const late = i.status === "approved" && i.kind === "invoice" && i.due_date < today() && Number(bal[i.id]?.open_payable) > 0;
                 return (
                   <tr key={i.id}>
                     <td data-l="Number"><Link className="idlink" to={`/purchase-orders/${i.po_id}`}>{i.number}</Link>
@@ -60,7 +68,7 @@ export function InvoicesPage() {
                     <td data-l="Due" style={late ? { color: "var(--red)", fontWeight: 600 } : undefined}>{i.kind === "invoice" ? fdate(i.due_date) : ""}</td>
                     <td data-l="Total" className="r num">{i.kind === "credit_note" ? "-" : ""}{money(i.total)}</td>
                     <td data-l="Payable" className="r num">{i.kind === "invoice" ? money(i.payable_amount) : ""}</td>
-                    <td data-l="Status">{invoiceBadge(i)}</td>
+                    <td data-l="Status">{invoiceBadge(i)} <PaidNote i={i} b={bal[i.id]} /></td>
                   </tr>);
               })}</tbody>
             </table></div>)}

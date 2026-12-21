@@ -18,6 +18,16 @@ export type Invoice = {
 };
 export type InvoiceLine = { id: string; invoice_id: string; line_key: string; quantity: number; unit_price: number;
   tax_percent: number; line_total: number };
+export type Balance = { invoice_id: string; paid_amount: number; retainage_released: number; open_payable: number;
+  open_retainage: number; credit_used: number; credit_open: number; payment_state: "unpaid" | "part_paid" | "paid" | null };
+/** Paid status of an approved invoice, or how much of a credit note is used. */
+export function PaidNote({ i, b }: { i: Invoice; b?: Balance }) {
+  if (!b || i.status !== "approved") return null;
+  if (i.kind === "credit_note") return Number(b.credit_used) > 0 ? <Badge s="closed" text={Number(b.credit_open) > 0 ? `${money(b.credit_used)} used` : "Used"} /> : null;
+  if (b.payment_state === "paid") return <Badge s="received" text="Paid" />;
+  if (b.payment_state === "part_paid") return <Badge s="partially_received" text={Number(b.open_payable) > 0 ? `${money(Number(b.paid_amount) + Number(b.retainage_released))} paid` : "Retainage held"} />;
+  return null;
+}
 export type InvoicingLine = { po_id: string; po_line_id: string; line_key: string; line_no: number; description: string; unit: string;
   ordered_qty: number; unit_price: number; discount_percent: number; tax_percent: number; line_total: number;
   received_qty: number; invoiced_qty: number; credited_qty: number; billed_qty: number; billed_amount: number };
@@ -30,11 +40,11 @@ export const invoiceBadge = (i: Invoice) => i.status === "on_hold" ? <Badge s="o
 
 type Props = {
   po: { id: string; po_number: string; approved_total: number; freight: number; additional_charges: number; payment_terms: string };
-  rows: InvoicingLine[]; invoices: Invoice[]; lines: InvoiceLine[]; people: Record<string, Profile>;
+  rows: InvoicingLine[]; invoices: Invoice[]; lines: InvoiceLine[]; balances: Balance[]; people: Record<string, Profile>;
   canInvoice: boolean; canCredit: boolean; canResolve: boolean; onChanged: () => void;
 };
 
-export function InvoicesCard({ po, rows, invoices, lines, people, canInvoice, canCredit, canResolve, onChanged }: Props) {
+export function InvoicesCard({ po, rows, invoices, lines, balances, people, canInvoice, canCredit, canResolve, onChanged }: Props) {
   const { access } = useAuth();
   const [open, setOpen] = useState<"invoice" | "credit_note" | null>(null);
   const [acting, setActing] = useState<{ inv: Invoice; what: "release" | "reject" | "void" } | null>(null);
@@ -69,10 +79,10 @@ export function InvoicesCard({ po, rows, invoices, lines, people, canInvoice, ca
                 {i.decided_at && <div className="t2">{({ approved: "Released", rejected: "Rejected", voided: "Voided", on_hold: "" })[i.status]} by {personName(people[i.decided_by || ""])}, {fdatetime(i.decided_at)}: {i.decision_reason}</div>}
                 {i.notes && <div className="t2" style={{ whiteSpace: "pre-line" }}>{i.notes}</div>}
               </div>
-              {invoiceBadge(i)}
+              {invoiceBadge(i)}<PaidNote i={i} b={balances.find((b) => b.invoice_id === i.id)} />
               {i.status === "on_hold" && canResolve && !mine && <button className="btn sm pri" onClick={() => setActing({ inv: i, what: "release" })}>Release</button>}
               {i.status === "on_hold" && (canResolve || canInvoice) && <button className="btn sm" onClick={() => setActing({ inv: i, what: "reject" })}>Reject</button>}
-              {counts(i) && canInvoice && <button className="btn sm ghost" onClick={() => setActing({ inv: i, what: "void" })}>Void</button>}
+              {counts(i) && canInvoice && !(Number(balances.find((b) => b.invoice_id === i.id)?.paid_amount) || Number(balances.find((b) => b.invoice_id === i.id)?.retainage_released) || Number(balances.find((b) => b.invoice_id === i.id)?.credit_used)) && <button className="btn sm ghost" onClick={() => setActing({ inv: i, what: "void" })}>Void</button>}
             </li>);
         })}</ul>)}
       <div className="card-b faint" style={{ fontSize: 12.5, paddingTop: 10, borderTop: invoices.length ? "1px solid var(--border)" : undefined }}>

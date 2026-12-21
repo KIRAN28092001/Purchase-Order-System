@@ -133,7 +133,8 @@ export function ProjectPage() {
     <Shell crumbs={[["Projects", "/projects"], [proj.job_number]]}>
       <div className="ph">
         <div><h1>{proj.job_number} · {proj.name}</h1>
-          <p><Badge s={proj.status} /> {proj.client_name && <> · {proj.client_name}</>}{proj.location && <> · {proj.location}</>}</p></div>
+          <p><Badge s={proj.status} /> {proj.client_name && <> · {proj.client_name}</>}{proj.location && <> · {proj.location}</>}
+            {" · PM "}{personName(people[proj.project_manager_id || ""]) || "none"}{proj.start_date && <> · {fdate(proj.start_date)}{proj.end_date && <> to {fdate(proj.end_date)}</>}</>}</p></div>
         <div className="acts">
           {(can("project.manage") || isPM) && <button className="btn" onClick={() => setMembers(true)}>Members ({data.members.length})</button>}
           {can("project.manage") && <button className="btn" onClick={() => setEditing(true)}>Edit project</button>}
@@ -145,8 +146,8 @@ export function ProjectPage() {
         <Stat l="Committed" v={fmtCents(committed, false)} s={`${sum.po_count} POs`} />
         <Stat l="Pending approval" v={money(sum.pending_amount, false)} s={`${sum.review_count} in review`} />
         <Stat l="Uncommitted" v={fmtCents(contract - committed, false)} bad={contract - committed < 0n} s="Contract less committed" />
-        <Stat l="Project manager" v={personName(people[proj.project_manager_id || ""]) || "None"} />
-        <Stat l="Dates" v={proj.start_date ? fdate(proj.start_date) : "Not set"} s={proj.end_date ? `to ${fdate(proj.end_date)}` : undefined} />
+        <Stat l="Invoiced" v={can("finance.view") ? money(sum.invoiced_amount, false) : "Not shown"} s={can("finance.view") ? `${money(sum.received_amount, false)} received` : undefined} />
+        <Stat l="Paid" v={can("finance.view") ? money(sum.paid_amount, false) : "Not shown"} />
       </div>
       {contract > 0n && <div className="card card-b" style={{ marginBottom: 16 }}><div className="faint" style={{ fontSize: 12.5, marginBottom: 6 }}>Committed of contract value</div><Meter pct={pct} /></div>}
       <div style={{ marginBottom: 16 }}><BudgetCard projectId={proj.id} jobNumber={proj.job_number} /></div>

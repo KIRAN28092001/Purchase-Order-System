@@ -7,14 +7,15 @@ export type PoSummary = {
   original_amount: number | null; current_amount: number | null; approved_revision_no: number | null;
   committed_amount: number; pending_amount: number; open_revision_no: number | null;
   open_revision_status: string | null; description: string | null; received_amount: number;
-  invoiced_amount: number; on_hold_amount: number;
+  invoiced_amount: number; on_hold_amount: number; paid_amount: number;
 };
 export type Profile = { id: string; email: string; full_name: string; is_active: boolean; job_title: string | null;
   employee_code: string | null; phone: string | null; department_id: string | null; created_at: string };
 export type Project = { id: string; job_number: string; name: string; client_name: string | null; location: string | null;
   status: string; contract_value: number; project_manager_id: string | null; start_date: string | null; end_date: string | null };
 export type ProjectSummary = Project & { po_count: number; committed_amount: number; pending_amount: number;
-  draft_count: number; review_count: number };
+  draft_count: number; review_count: number;
+  received_amount: number; invoiced_amount: number; paid_amount: number };
 export type Vendor = { id: string; vendor_code: string; name: string; category: string | null; contact_name: string | null;
   phone: string | null; email: string | null; billing_address: string | null; payment_terms: string; is_active: boolean;
   notes: string | null };
