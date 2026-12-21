@@ -19,7 +19,11 @@ React and TypeScript, built with Vite. It talks to the procurement Supabase proj
    cd web && npm install && npm run dev
    ```
 
-3. `npm run build` writes a static site to `web/dist`. To serve it under a sub-path, set `BASE_PATH`, for example `BASE_PATH=/purchase-order-system/ npm run build` for GitHub Pages, then copy `dist/index.html` to `dist/404.html`. Any static host works. Send every path to `index.html` so links like `/purchase-orders/<id>` load. In Supabase, Authentication, URL Configuration, set the site URL to where it's hosted so password reset links come back to it.
+3. `npm run build` writes a static site to `web/dist`. To serve it under a sub-path, set `BASE_PATH`, for example `BASE_PATH=/Purchase-Order-System/ npm run build` for GitHub Pages (the path is case-sensitive), then copy `dist/index.html` to `dist/404.html`. Any static host works. Send every path to `index.html` so links like `/purchase-orders/<id>` load. In Supabase, Authentication, URL Configuration, set the site URL to where it's hosted so password reset links come back to it.
+
+## Where it's hosted
+
+https://kiran28092001.github.io/Purchase-Order-System/ serves the `gh-pages` branch, which holds only the built site. To update it, build with `BASE_PATH=/Purchase-Order-System/`, copy `index.html` to `404.html`, add an empty `.nojekyll`, and replace the branch contents with `dist`. Supabase's auth site URL and redirect list point at that address, and open sign-ups are off.
 
 ## What's in it
 
