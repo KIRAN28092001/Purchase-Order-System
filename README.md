@@ -6,7 +6,8 @@ Procurement and purchase order management for MC Aquatic Construction. It runs o
 
 - Phase 1 (architecture assessment) and Phase 2 (UI/UX blueprint): done.
 - Phase 3 and the Phase 4 backend: users, roles, projects, vendors, PO numbering, purchase orders, revisions and approvals are live in the procurement Supabase project, with tests. See `docs/setup.md`.
-- Next: goods received, budgets, invoices and payments, then the web app.
+- Web app: sign-in, dashboard, projects, purchase orders, approvals, vendors and settings. See `web/README.md`.
+- Next: goods received, budgets, invoices and payments.
 
 ## Contents
 
@@ -19,3 +20,4 @@ Procurement and purchase order management for MC Aquatic Construction. It runs o
 | `docs/setup.md` | What the database contains, dashboard security settings, first administrator, tests |
 | `supabase/migrations/` | Database migrations, applied in file-name order |
 | `supabase/tests/` | Local test harness, lifecycle tests, concurrency test |
+| `web/` | The web app, and a local browser test in `web/e2e/` |

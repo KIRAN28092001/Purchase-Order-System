@@ -1,0 +1,59 @@
+import { StrictMode, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import "./styles.css";
+import { AuthProvider, useAuth } from "./lib/auth";
+import { configured } from "./lib/supabase";
+import { Loading, ToastProvider } from "./components/ui";
+import { Login, Pending, NotConfigured, SetPassword } from "./pages/Login";
+import { Dashboard } from "./pages/Dashboard";
+import { ProjectsPage, ProjectPage } from "./pages/Projects";
+import { POListPage } from "./pages/PurchaseOrders";
+import { PODetailPage } from "./pages/PODetail";
+import { POFormPage } from "./pages/POForm";
+import { ApprovalsPage } from "./pages/Approvals";
+import { VendorsPage, VendorPage } from "./pages/Vendors";
+import { SettingsPage } from "./pages/Settings";
+
+function Gate({ children }: { children: ReactNode }) {
+  const { session, access, loading, recovering } = useAuth();
+  if (loading) return <div className="center"><Loading /></div>;
+  if (!session) return <Login />;
+  if (recovering) return <SetPassword />;
+  if (!access?.is_active) return <Pending />;
+  return <>{children}</>;
+}
+
+function App() {
+  if (!configured) return <NotConfigured />;
+  return (
+    <AuthProvider>
+      <ToastProvider>
+        <Gate>
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/projects/:id" element={<ProjectPage />} />
+            <Route path="/purchase-orders" element={<POListPage />} />
+            <Route path="/purchase-orders/new" element={<POFormPage />} />
+            <Route path="/purchase-orders/:id" element={<PODetailPage />} />
+            <Route path="/purchase-orders/:id/edit" element={<POFormPage />} />
+            <Route path="/approvals" element={<ApprovalsPage />} />
+            <Route path="/vendors" element={<VendorsPage />} />
+            <Route path="/vendors/:id" element={<VendorPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Gate>
+      </ToastProvider>
+    </AuthProvider>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </StrictMode>,
+);

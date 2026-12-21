@@ -1,0 +1,169 @@
+// Browser walkthrough of the main PO flow against the local e2e server. Fake users only.
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright");
+const BASE = "http://localhost:4173";
+const PW = "test-password-123";
+const SHOTS = process.env.SHOTS || "shots";
+const out = (n) => `${SHOTS}/${n}.png`;
+const errors = [];
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const page = await ctx.newPage();
+page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+page.on("console", (m) => { if (m.type() === "error") errors.push("console: " + m.text()); });
+
+const field = (scope, label) => scope.locator(".f").filter({ has: page.locator(`label:text-matches("^${label}", "i")`) }).first();
+async function login(email) {
+  await page.goto(BASE + "/");
+  if (await page.locator(".avatar").count()) await logout();
+  await page.fill("#em", email); await page.fill("#pw", PW);
+  await page.click("button:has-text('Sign in')");
+  await page.waitForSelector(".side");
+}
+async function logout() {
+  await page.click(".avatar"); await page.click("text=Sign out"); await page.waitForSelector("#em");
+}
+const step = (s) => console.log("STEP", s);
+
+// bad password
+await page.goto(BASE + "/");
+await page.fill("#em", "pm@example.test"); await page.fill("#pw", "wrong");
+await page.click("button:has-text('Sign in')");
+await page.waitForSelector("text=Email or password is wrong.");
+step("bad password rejected");
+
+// inactive user
+await page.fill("#pw", PW); await page.fill("#em", "new@example.test");
+await page.click("button:has-text('Sign in')");
+await page.waitForSelector("text=Waiting for access");
+await page.screenshot({ path: out("01-pending") });
+await page.click("text=Sign out"); await page.waitForSelector("#em");
+step("inactive user sees waiting screen");
+
+// coordinator creates and submits a PO
+await login("coord@example.test");
+await page.screenshot({ path: out("02-dashboard-coord") });
+await page.click("text=New PO");
+await page.waitForSelector("text=New purchase order");
+await field(page, "Project").locator("select").selectOption({ label: "24-117 · Kapolei Community Pool" });
+await field(page, "Vendor").locator("select").selectOption({ label: "Pacific Pool Supply" });
+await field(page, "Description").locator("input").fill("Main pool filtration equipment");
+const l1 = page.locator(".li").nth(0);
+await field(l1, "Description").locator("input").fill("Sand filter, 48 in");
+await field(l1, "Cost code").locator("select").selectOption({ index: 1 });
+await field(l1, "Qty").locator("input").fill("2");
+await field(l1, "Unit price").locator("input").fill("2450.50");
+await field(l1, "Tax %").locator("input").fill("4.712");
+await page.click("button:has-text('Add line')");
+const l2 = page.locator(".li").nth(1);
+await field(l2, "Description").locator("input").fill("Variable speed pump");
+await field(l2, "Cost code").locator("select").selectOption({ index: 1 });
+await field(l2, "Qty").locator("input").fill("1.5");
+await field(l2, "Unit price").locator("input").fill("1999.99");
+await field(l2, "Disc %").locator("input").fill("5");
+await field(page, "Freight").locator("input").fill("185");
+await page.screenshot({ path: out("03-po-form"), fullPage: true });
+const previewTotal = await page.locator(".sum .tot .num").innerText();
+// freight without cost code must be refused before saving
+await page.click("button:has-text('Save and submit')");
+await page.waitForSelector("text=Choose a cost code for freight.");
+await field(page, "Freight cost code").locator("select").selectOption({ index: 1 });
+await page.click("button:has-text('Save and submit')");
+await page.waitForURL(/\/purchase-orders\/[0-9a-f-]{36}$/);
+await page.waitForSelector("h1.num");
+const poNo = await page.locator("h1.num").innerText();
+const dbTotal = await page.locator(".sum .tot .num").innerText();
+console.log("PO", poNo, "preview", previewTotal, "db", dbTotal);
+if (previewTotal !== dbTotal) throw new Error("preview total differs from database total");
+await page.screenshot({ path: out("04-po-submitted"), fullPage: true });
+// coordinator can't approve own
+if (await page.locator("button:has-text('Approve')").count()) throw new Error("coordinator sees Approve");
+step("coordinator created and submitted " + poNo);
+
+// PM approves L1
+await login("pm@example.test");
+await page.waitForSelector("text=Waiting for your approval");
+await page.screenshot({ path: out("05-dashboard-pm") });
+await page.click(`a:has-text("${poNo}")`);
+await page.click("button:has-text('Approve')");
+await page.click(".modal button:has-text('Approve')");
+await page.waitForSelector("text=Approved", { state: "attached" });
+await page.waitForSelector(".modal", { state: "detached" });
+step("PM approved level 1");
+
+// procurement manager: reject without reason is blocked, then approves L2
+await login("proc@example.test");
+await page.click("a[href='/approvals']");
+await page.click(`a:has-text("${poNo}")`);
+await page.click("button:has-text('Reject')");
+if (!(await page.locator(".modal button:has-text('Reject')").isDisabled())) throw new Error("reject without reason allowed");
+await page.click(".modal button:has-text('Cancel')");
+await page.click("button:has-text('Approve')");
+await page.click(".modal button:has-text('Approve')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector("button:has-text('Mark as issued')");
+const committed = await page.locator(".strip > div").nth(2).locator(".v").innerText();
+console.log("committed after approval", committed);
+if (committed !== dbTotal) throw new Error("committed should equal approved total");
+await page.click("button:has-text('Mark as issued')");
+await page.click(".modal button:has-text('Mark as issued')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.screenshot({ path: out("06-po-issued"), fullPage: true });
+step("procurement approved and issued");
+
+// PM starts a revision that raises the amount
+await login("pm@example.test");
+await page.click("a[href='/purchase-orders']");
+await page.click(`a:has-text("${poNo}")`);
+await page.click("button:has-text('Start revision')");
+await page.fill(".modal textarea", "Owner added a second filter");
+await page.click(".modal button:has-text('Start revision')");
+await page.waitForURL(/\/edit$/);
+await field(page.locator(".li").nth(0), "Qty").locator("input").fill("3");
+await page.click("button:has-text('Save and submit')");
+await page.waitForURL(/\/purchase-orders\/[0-9a-f-]{36}$/);
+await page.waitForSelector("text=Rev 01");
+const stillCommitted = await page.locator(".strip > div").nth(2).locator(".v").innerText();
+const pending = await page.locator(".strip > div").nth(3).locator(".v").innerText();
+console.log("during revision: committed", stillCommitted, "pending", pending);
+if (stillCommitted !== dbTotal) throw new Error("commitment changed before revision approval");
+await page.screenshot({ path: out("07-revision-review"), fullPage: true });
+step("revision submitted; commitment unchanged");
+
+// list, projects, vendors, settings
+await page.click("a[href='/purchase-orders']"); await page.waitForSelector("table.t");
+await page.screenshot({ path: out("08-po-list") });
+await page.click("a[href='/projects']"); await page.click("a:has-text('24-117')"); await page.waitForSelector("text=Contract value");
+await page.screenshot({ path: out("09-project"), fullPage: true });
+await page.click("a[href='/vendors']"); await page.waitForSelector("text=Pacific Pool Supply");
+await page.screenshot({ path: out("10-vendors") });
+if (await page.locator("a[href='/settings']").count()) throw new Error("PM sees settings");
+
+// admin activates the new user
+await login("admin@example.test");
+await page.click("a[href='/settings']");
+await page.waitForSelector("text=Nico Newhire");
+await page.locator("tr", { hasText: "Nico Newhire" }).locator("button:has-text('Edit')").click();
+await page.click(".modal label:has-text('Active. Inactive')");
+await page.click(".modal label:has-text('Project Coordinator')");
+await page.screenshot({ path: out("11-settings-user") });
+await page.click(".modal button:has-text('Save user')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.click("a:has-text('Approval rules')"); await page.waitForSelector("text=Approval levels");
+await page.screenshot({ path: out("12-settings-rules") });
+await page.click("a:has-text('PO numbering')"); await page.waitForSelector("text=PO number format");
+await page.click("a:has-text('Cost codes')"); await page.waitForSelector("text=Add cost code");
+step("admin settings work");
+
+// mobile
+await page.setViewportSize({ width: 390, height: 844 });
+await page.goto(BASE + "/"); await page.waitForSelector(".kpi");
+await page.screenshot({ path: out("13-mobile-dashboard"), fullPage: true });
+await page.click(".mbar a[href='/purchase-orders']"); await page.waitForSelector("table.t");
+await page.click(`a:has-text("${poNo}")`); await page.waitForSelector("h1.num");
+await page.screenshot({ path: out("14-mobile-po"), fullPage: true });
+const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+console.log("mobile horizontal overflow px", overflow);
+
+console.log("ERRORS", errors.length ? errors : "none");
+await browser.close();

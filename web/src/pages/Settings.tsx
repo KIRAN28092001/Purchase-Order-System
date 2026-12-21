@@ -1,0 +1,306 @@
+import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Shell } from "../components/Shell";
+import { Badge, Empty, ErrorBox, Field, Icon, Loading, Modal, useToast } from "../components/ui";
+import { useAuth } from "../lib/auth";
+import { db, loadPeople, q, useLoad, type CostCode, type Department, type Profile } from "../lib/data";
+import { fdate, personName } from "../lib/format";
+import { money, toCents } from "../lib/money";
+import { errText, rpc } from "../lib/supabase";
+
+type Role = { id: string; name: string; description: string | null; company_wide: boolean };
+
+export function SettingsPage() {
+  const { can } = useAuth();
+  const tabs = ([["users", "Users", can("users.manage")], ["approvals", "Approval rules", can("settings.manage")],
+    ["numbering", "PO numbering", can("numbering.configure")], ["codes", "Cost codes", can("settings.manage")]] as [string, string, boolean][]).filter((t) => t[2]);
+  const [sp, setSp] = useSearchParams();
+  const tab = tabs.find((t) => t[0] === sp.get("tab"))?.[0] || tabs[0]?.[0];
+  return (
+    <Shell crumbs={[["Settings"]]}>
+      <div className="ph"><div><h1>Settings</h1><p>Every change here is written to the audit log.</p></div></div>
+      {tabs.length === 0 ? <ErrorBox msg="You don't have access to settings." /> : <>
+        <div className="tabs">{tabs.map(([k, l]) => <a key={k} href={`?tab=${k}`} className={tab === k ? "on" : ""} onClick={(e) => { e.preventDefault(); setSp({ tab: k }); }}>{l}</a>)}</div>
+        {tab === "users" && <Users />}
+        {tab === "approvals" && <ApprovalRules />}
+        {tab === "numbering" && <Numbering />}
+        {tab === "codes" && <CostCodes />}
+      </>}
+    </Shell>
+  );
+}
+
+// ---------------- users ----------------
+function Users() {
+  const [editing, setEditing] = useState<Profile | null>(null);
+  const [show, setShow] = useState<"all" | "waiting">("all");
+  const { data, error, loading, reload } = useLoad(async () => {
+    const [people, roles, ur, depts] = await Promise.all([
+      loadPeople(),
+      q<Role[]>(db.from("roles").select("id,name,description,company_wide").order("name")),
+      q<{ user_id: string; role_id: string }[]>(db.from("user_roles").select("user_id,role_id")),
+      q<Department[]>(db.from("departments").select("*").order("name")),
+    ]);
+    const byUser: Record<string, string[]> = {};
+    for (const r of ur) (byUser[r.user_id] ||= []).push(r.role_id);
+    return { people: Object.values(people), roles, byUser, depts };
+  }, []);
+  if (loading && !data) return <Loading />;
+  if (error || !data) return <ErrorBox msg={error || ""} retry={reload} />;
+  const roleName = Object.fromEntries(data.roles.map((r) => [r.id, r.name]));
+  const waiting = data.people.filter((p) => !p.is_active);
+  const rows = show === "waiting" ? waiting : data.people;
+  return (
+    <div className="card">
+      <div className="toolbar">
+        <div className="seg"><button className={show === "all" ? "on" : ""} onClick={() => setShow("all")}>All users</button>
+          <button className={show === "waiting" ? "on" : ""} onClick={() => setShow("waiting")}>Inactive ({waiting.length})</button></div>
+        <div className="sp" /><span className="faint" style={{ fontSize: 12.5 }}>New sign-ups start inactive with no role.</span>
+      </div>
+      {rows.length === 0 ? <Empty>No users here.</Empty> : (
+        <div className="tw"><table className="t cards">
+          <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Status</th><th>Joined</th><th /></tr></thead>
+          <tbody>{rows.map((p) => (
+            <tr key={p.id}>
+              <td data-l="Name">{p.full_name || <span className="faint">No name</span>}{p.job_title && <div className="faint" style={{ fontSize: 12 }}>{p.job_title}</div>}</td>
+              <td data-l="Email" className="desc">{p.email}</td>
+              <td data-l="Roles">{(data.byUser[p.id] || []).map((r) => roleName[r]).join(", ") || <span className="faint">None</span>}</td>
+              <td data-l="Status">{p.is_active ? <Badge s="active" /> : <Badge s="pending" text="Inactive" />}</td>
+              <td data-l="Joined">{fdate(p.created_at)}</td>
+              <td className="r"><button className="btn sm" onClick={() => setEditing(p)}>Edit</button></td>
+            </tr>))}</tbody>
+        </table></div>)}
+      {editing && <UserForm user={editing} roles={data.roles} depts={data.depts} current={data.byUser[editing.id] || []}
+        onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+    </div>
+  );
+}
+
+function UserForm({ user, roles, depts, current, onClose, onSaved }: {
+  user: Profile; roles: Role[]; depts: Department[]; current: string[]; onClose: () => void; onSaved: () => void;
+}) {
+  const toast = useToast();
+  const { access, refresh } = useAuth();
+  const [f, setF] = useState({ full_name: user.full_name, job_title: user.job_title || "", phone: user.phone || "",
+    employee_code: user.employee_code || "", department_id: user.department_id || "", is_active: user.is_active });
+  const [sel, setSel] = useState<string[]>(current);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const save = async () => {
+    if (f.is_active && sel.length === 0) { setErr("Give an active user at least one role."); return; }
+    setBusy(true); setErr("");
+    try {
+      await rpc("admin_set_user", { p_user: user.id, p_active: f.is_active, p_full_name: f.full_name.trim() || null,
+        p_employee_code: f.employee_code.trim() || null, p_job_title: f.job_title.trim() || null, p_phone: f.phone.trim() || null,
+        p_department: f.department_id || null });
+      await rpc("admin_set_user_roles", { p_user: user.id, p_roles: sel });
+      toast("User saved");
+      if (user.id === access?.user_id) await refresh();
+      onSaved();
+    } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={`Edit ${user.full_name || user.email}`} onClose={onClose} wide
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy} onClick={save}>{busy ? "Saving" : "Save user"}</button></>}>
+      <div className="fg" style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}>
+        <Field label="Full name"><input className="inp" value={f.full_name} maxLength={120} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></Field>
+        <Field label="Email"><input className="inp" value={user.email} readOnly /></Field>
+        <Field label="Job title"><input className="inp" value={f.job_title} maxLength={120} onChange={(e) => setF({ ...f, job_title: e.target.value })} /></Field>
+        <Field label="Phone"><input className="inp" value={f.phone} maxLength={40} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+        <Field label="Employee code"><input className="inp" value={f.employee_code} maxLength={40} onChange={(e) => setF({ ...f, employee_code: e.target.value })} /></Field>
+        {depts.length > 0 ? <Field label="Department"><select className="sel" style={{ width: "100%" }} value={f.department_id} onChange={(e) => setF({ ...f, department_id: e.target.value })}>
+          <option value="">None</option>{depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field> : <div />}
+        <label className="check span2"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Active. Inactive users can sign in but see nothing.</label>
+      </div>
+      <h4 style={{ margin: "18px 0 8px" }}>Roles</h4>
+      <div className="grid g2" style={{ gap: 8 }}>
+        {roles.map((r) => (
+          <label key={r.id} className="check" style={{ alignItems: "flex-start" }}>
+            <input type="checkbox" checked={sel.includes(r.id)} onChange={(e) => setSel(e.target.checked ? [...sel, r.id] : sel.filter((x) => x !== r.id))} />
+            <span><b>{r.name}</b>{r.company_wide && <span className="faint"> · all projects</span>}{r.description && <div className="faint" style={{ fontSize: 12 }}>{r.description}</div>}</span>
+          </label>))}
+      </div>
+      <p className="faint" style={{ fontSize: 12.5 }}>Roles without "all projects" only see projects the user is a member of.</p>
+      {err && <div className="err" role="alert" style={{ marginTop: 14 }}>{err}</div>}
+    </Modal>
+  );
+}
+
+// ---------------- approval rules ----------------
+type Rule = { id: string; level: number; min_amount: number; approver_kind: string; approver_role_id: string | null; approver_user_id: string | null };
+
+function ApprovalRules() {
+  const [editing, setEditing] = useState<Rule | "new" | null>(null);
+  const [removing, setRemoving] = useState<Rule | null>(null);
+  const toast = useToast();
+  const { data, error, loading, reload } = useLoad(async () => {
+    const [rules, roles, people] = await Promise.all([
+      q<Rule[]>(db.from("approval_rules").select("*").eq("is_active", true).order("level")),
+      q<Role[]>(db.from("roles").select("id,name,description,company_wide").order("name")),
+      loadPeople(),
+    ]);
+    return { rules, roles, people };
+  }, []);
+  if (loading && !data) return <Loading />;
+  if (error || !data) return <ErrorBox msg={error || ""} retry={reload} />;
+  const roleName = Object.fromEntries(data.roles.map((r) => [r.id, r.name]));
+  const who = (r: Rule) => r.approver_kind === "project_manager" ? "The project's manager" : r.approver_kind === "role" ? `Anyone with ${roleName[r.approver_role_id || ""]}` : personName(data.people[r.approver_user_id || ""]);
+  const remove = async () => {
+    if (!removing) return;
+    try { await rpc("remove_approval_rule", { p_level: removing.level }); toast(`Level ${removing.level} removed`); setRemoving(null); reload(); }
+    catch (e) { toast(errText(e), true); }
+  };
+  return (
+    <div className="card">
+      <div className="card-h"><h3>Approval levels</h3><div className="acts"><button className="btn sm pri" onClick={() => setEditing("new")}><Icon n="plus" />Add level</button></div></div>
+      <div className="card-b" style={{ paddingBottom: 0 }}>
+        <p className="muted" style={{ marginTop: 0 }}>A level applies when the PO total is at least its minimum. Approvals go in level order. Changes apply to POs submitted after you save; POs already in review keep their levels.</p>
+      </div>
+      {data.rules.length === 0 ? <Empty>No approval levels. POs can't be submitted until there is at least one.</Empty> : (
+        <div className="tw"><table className="t">
+          <thead><tr><th>Level</th><th className="r">Applies from</th><th>Approver</th><th /></tr></thead>
+          <tbody>{data.rules.map((r) => (
+            <tr key={r.id}><td>L{r.level}</td><td className="r num">{money(r.min_amount)}</td><td>{who(r)}</td>
+              <td className="r"><button className="btn sm" onClick={() => setEditing(r)}>Edit</button> <button className="btn sm danger" onClick={() => setRemoving(r)}>Remove</button></td></tr>))}</tbody>
+        </table></div>)}
+      {editing && <RuleForm rule={editing === "new" ? null : editing} roles={data.roles} people={Object.values(data.people).filter((p) => p.is_active)}
+        nextLevel={Math.max(0, ...data.rules.map((r) => r.level)) + 1} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+      {removing && <Modal title={`Remove level ${removing.level}?`} onClose={() => setRemoving(null)}
+        footer={<><button className="btn" onClick={() => setRemoving(null)}>Cancel</button><button className="btn danger" onClick={remove}>Remove level</button></>}>
+        <p className="muted" style={{ margin: 0 }}>POs submitted after this won't need this level. POs already in review are not changed.</p></Modal>}
+    </div>
+  );
+}
+
+function RuleForm({ rule, roles, people, nextLevel, onClose, onSaved }: {
+  rule: Rule | null; roles: Role[]; people: Profile[]; nextLevel: number; onClose: () => void; onSaved: () => void;
+}) {
+  const toast = useToast();
+  const [f, setF] = useState({ level: String(rule?.level ?? nextLevel), min: rule ? String(rule.min_amount) : "0", kind: rule?.approver_kind || "role",
+    role: rule?.approver_role_id || "", user: rule?.approver_user_id || "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const save = async () => {
+    const lv = Number(f.level);
+    if (!Number.isInteger(lv) || lv < 1 || lv > 10) { setErr("Level must be a whole number from 1 to 10."); return; }
+    if (toCents(f.min) === null) { setErr("Minimum must be a dollar amount."); return; }
+    if (f.kind === "role" && !f.role) { setErr("Choose a role."); return; }
+    if (f.kind === "user" && !f.user) { setErr("Choose a person."); return; }
+    setBusy(true); setErr("");
+    try {
+      await rpc("save_approval_rule", { p_level: lv, p_min_amount: f.min.trim().replace(/,/g, "") || "0", p_kind: f.kind,
+        p_role: f.kind === "role" ? f.role : null, p_user: f.kind === "user" ? f.user : null });
+      toast(`Level ${lv} saved`); onSaved();
+    } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={rule ? `Edit level ${rule.level}` : "Add approval level"} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy} onClick={save}>{busy ? "Saving" : "Save level"}</button></>}>
+      <div className="stack">
+        <Field label="Level"><input className="inp num" value={f.level} disabled={Boolean(rule)} onChange={(e) => setF({ ...f, level: e.target.value })} /></Field>
+        <Field label="Applies when the PO total is at least"><input className="inp r num" inputMode="decimal" value={f.min} onChange={(e) => setF({ ...f, min: e.target.value })} /></Field>
+        <Field label="Approver"><select className="sel" style={{ width: "100%" }} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
+          <option value="project_manager">The project's manager</option><option value="role">Anyone with a role</option><option value="user">A specific person</option></select></Field>
+        {f.kind === "role" && <Field label="Role"><select className="sel" style={{ width: "100%" }} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
+          <option value="">Choose a role</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>}
+        {f.kind === "user" && <Field label="Person"><select className="sel" style={{ width: "100%" }} value={f.user} onChange={(e) => setF({ ...f, user: e.target.value })}>
+          <option value="">Choose a person</option>{people.map((p) => <option key={p.id} value={p.id}>{personName(p)}</option>)}</select></Field>}
+      </div>
+      {err && <div className="err" role="alert" style={{ marginTop: 14 }}>{err}</div>}
+    </Modal>
+  );
+}
+
+// ---------------- numbering ----------------
+type Scheme = { id: string; template: string; scope: string; sequence_length: number; is_active: boolean; created_at: string };
+
+function preview(template: string, len: number) {
+  const now = new Date();
+  return template.replace("{JOB}", "24-117").replace("{DEPT}", "OPS").replace("{YEAR}", String(now.getFullYear()))
+    .replace("{YY}", String(now.getFullYear()).slice(2)).replace("{MONTH}", String(now.getMonth() + 1).padStart(2, "0")).replace("{SEQ}", "1".padStart(Math.min(Math.max(len, 1), 8), "0"));
+}
+
+function Numbering() {
+  const toast = useToast();
+  const { data, error, loading, reload } = useLoad(() => q<Scheme[]>(db.from("numbering_schemes").select("*").order("created_at", { ascending: false })), []);
+  const [f, setF] = useState<{ template: string; scope: string; len: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  if (loading && !data) return <Loading />;
+  if (error || !data) return <ErrorBox msg={error || ""} retry={reload} />;
+  const active = data.find((s) => s.is_active);
+  const form = f || { template: active?.template || "MCA-{JOB}-{SEQ}", scope: active?.scope || "job", len: String(active?.sequence_length || 4) };
+  const save = async () => {
+    setBusy(true); setErr("");
+    try {
+      await rpc("set_numbering_scheme", { p_template: form.template.trim(), p_scope: form.scope, p_sequence_length: Number(form.len) });
+      toast("Numbering saved. New POs use it from now on."); setF(null); reload();
+    } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="grid g2">
+      <div className="card"><div className="card-h"><h3>PO number format</h3></div><div className="card-b stack">
+        <Field label="Template" hint="Tokens: {JOB} {DEPT} {YEAR} {YY} {MONTH} {SEQ}. {SEQ} is required.">
+          <input className="inp num" value={form.template} maxLength={80} onChange={(e) => setF({ ...form, template: e.target.value })} /></Field>
+        <Field label="Counter runs per" hint="Job needs {JOB}. Year needs {YEAR} or {YY}.">
+          <select className="sel" style={{ width: "100%" }} value={form.scope} onChange={(e) => setF({ ...form, scope: e.target.value })}>
+            <option value="job">Job</option><option value="year">Year</option><option value="global">Whole company</option></select></Field>
+        <Field label="Counter digits"><input className="inp num" value={form.len} onChange={(e) => setF({ ...form, len: e.target.value })} /></Field>
+        <div className="callout blue" style={{ marginTop: 0 }}>Next number looks like <b className="num">&nbsp;{preview(form.template, Number(form.len) || 4)}</b></div>
+        {err && <div className="err" role="alert">{err}</div>}
+        <div><button className="btn pri" disabled={busy || !f} onClick={save}>{busy ? "Saving" : "Save format"}</button></div>
+      </div></div>
+      <div className="card"><div className="card-h"><h3>History</h3></div>
+        <ul className="list">{data.map((s) => (
+          <li key={s.id}><div style={{ flex: 1 }}><div className="t1 num">{s.template}</div><div className="t2">Per {s.scope}, {s.sequence_length} digits · {fdate(s.created_at)}</div></div>
+            {s.is_active && <Badge s="active" text="In use" />}</li>))}</ul>
+        <div className="card-b faint" style={{ fontSize: 12.5 }}>Numbers already given out never change and are never reused.</div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------- cost codes ----------------
+function CostCodes() {
+  const toast = useToast();
+  const [editing, setEditing] = useState<CostCode | "new" | null>(null);
+  const { data, error, loading, reload } = useLoad(() => q<CostCode[]>(db.from("cost_codes").select("*").order("sort_order").order("code")), []);
+  const [f, setF] = useState({ code: "", name: "", sort: "0", active: true });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  if (loading && !data) return <Loading />;
+  if (error || !data) return <ErrorBox msg={error || ""} retry={reload} />;
+  const open = (c: CostCode | "new") => {
+    setEditing(c); setErr("");
+    setF(c === "new" ? { code: "", name: "", sort: String((data.at(-1)?.sort_order || 0) + 10), active: true } : { code: c.code, name: c.name, sort: String(c.sort_order), active: c.is_active });
+  };
+  const save = async () => {
+    setBusy(true); setErr("");
+    try {
+      await rpc("save_cost_code", { p_id: editing === "new" ? null : editing!.id, p_code: f.code.trim(), p_name: f.name.trim(), p_sort: Number(f.sort) || 0, p_active: f.active });
+      toast("Cost code saved"); setEditing(null); reload();
+    } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="card">
+      <div className="card-h"><h3>Cost codes</h3><div className="acts"><button className="btn sm pri" onClick={() => open("new")}><Icon n="plus" />Add cost code</button></div></div>
+      <div className="tw"><table className="t">
+        <thead><tr><th>Code</th><th>Name</th><th className="r">Order</th><th>Status</th><th /></tr></thead>
+        <tbody>{data.map((c) => (
+          <tr key={c.id}><td className="num">{c.code}</td><td>{c.name}</td><td className="r num">{c.sort_order}</td>
+            <td>{c.is_active ? <Badge s="active" /> : <Badge s="cancelled" text="Inactive" />}</td>
+            <td className="r"><button className="btn sm" onClick={() => open(c)}>Edit</button></td></tr>))}</tbody>
+      </table></div>
+      {editing && <Modal title={editing === "new" ? "Add cost code" : `Edit ${editing.code}`} onClose={() => setEditing(null)}
+        footer={<><button className="btn" onClick={() => setEditing(null)}>Cancel</button><button className="btn pri" disabled={busy} onClick={save}>{busy ? "Saving" : "Save"}</button></>}>
+        <div className="stack">
+          <Field label="Code" req><input className="inp num" value={f.code} maxLength={20} onChange={(e) => setF({ ...f, code: e.target.value })} /></Field>
+          <Field label="Name" req><input className="inp" value={f.name} maxLength={80} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+          <Field label="Sort order"><input className="inp num" value={f.sort} onChange={(e) => setF({ ...f, sort: e.target.value })} /></Field>
+          <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Active. Inactive codes stay on old POs but can't be picked.</label>
+        </div>
+        {err && <div className="err" role="alert" style={{ marginTop: 14 }}>{err}</div>}
+      </Modal>}
+    </div>
+  );
+}

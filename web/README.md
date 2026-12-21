@@ -1,0 +1,44 @@
+# MCA Procurement web app
+
+React and TypeScript, built with Vite. It talks to the procurement Supabase project with the public anon key. Every write goes through a database function that checks the user's permissions, so the screens only decide what to show.
+
+## Run it
+
+1. Create `web/.env.local` (it is git-ignored):
+
+   ```
+   VITE_SUPABASE_URL=https://<project ref>.supabase.co
+   VITE_SUPABASE_ANON_KEY=<anon / publishable key>
+   ```
+
+   Both are in the Supabase dashboard under Project Settings, API. The anon key is meant to be public. Never put the service role key here.
+
+2. Install and start:
+
+   ```bash
+   cd web && npm install && npm run dev
+   ```
+
+3. `npm run build` writes a static site to `web/dist`. Any static host works. Send every path to `index.html` so links like `/purchase-orders/<id>` load. In Supabase, Authentication, URL Configuration, set the site URL to where it's hosted so password reset links come back to it.
+
+## What's in it
+
+| Screen | What it does |
+|---|---|
+| Sign in | Email and password, password reset. No self sign-up: an administrator adds people. |
+| Dashboard | Committed, pending approval, open POs and drafts across the projects you can see; your approval queue; recent POs |
+| Projects | List, create and edit (project.manage), members, PO log and committed against contract |
+| Purchase orders | Filterable list, create and edit drafts with a live total, detail with revisions, approval steps, history, print |
+| Approvals | POs whose current level you can decide |
+| Vendors | List, profile, create and edit, tax ID, W-9 and insurance dates (vendor.manage only) |
+| Settings | Users and roles, approval levels, PO number format, cost codes |
+
+The live total on the PO form uses the same rounding as the database (half-up to the cent per line). The database recalculates on save and its total is the record.
+
+## Browser test
+
+`web/e2e/run.sh` builds a throwaway local database, runs PostgREST and a small fake of the Supabase auth endpoints, then walks through the PO flow in Chromium with fake users: sign-in errors, an inactive account, create and submit, two approval levels, issue, a revision that leaves the commitment unchanged until approved, admin settings and a phone-sized screen. It never connects to a Supabase project.
+
+```bash
+PGHOST=<socket dir> PGPORT=<port> POSTGREST=<path to postgrest 12> web/e2e/run.sh
+```

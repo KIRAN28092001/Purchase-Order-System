@@ -10,8 +10,9 @@ The procurement database runs in its own Supabase project, separate from the MCA
 | `20261222000200_projects_vendors` | Projects (job number, PM, client, contract value), project members, 10 cost codes, vendors, vendor tax details |
 | `20261222000300_purchase_orders` | PO numbering, purchase orders, revisions, line items, approval rules and steps, the `po_summary` view |
 | `20261222000900_grants` | Locks access down: read-only tables for signed-in users, and only the API functions are callable |
+| `20261222001000_app_support` | Read helpers for the web app (`my_access`, `po_actions`, `my_approval_queue`, `po_history`) and the `project_summary` and `vendor_summary` views |
 
-Not built yet: goods received, budgets, invoices, payments, reconciliation, documents and the web app itself. See the roadmap in `phase-1-architecture-assessment.md`.
+Not built yet: goods received, budgets, invoices, payments, reconciliation and documents. The web app is in `web/` (see `web/README.md`). See the roadmap in `phase-1-architecture-assessment.md`.
 
 ## Security settings to change in the Supabase dashboard
 

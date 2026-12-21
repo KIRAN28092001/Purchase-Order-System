@@ -1,0 +1,29 @@
+import { createClient } from "@supabase/supabase-js";
+
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+
+export const configured = Boolean(url && key);
+
+// The anon (publishable) key is meant to be public. Access is controlled by the
+// database's row level security and permission checks, never by this key.
+export const supabase = createClient(url || "http://localhost", key || "missing", {
+  auth: { persistSession: true, autoRefreshToken: true },
+});
+
+/** Turn a Supabase/Postgres error into a sentence for the user. */
+export function errText(e: unknown): string {
+  if (!e) return "Something went wrong.";
+  if (typeof e === "string") return e;
+  const m = (e as { message?: string }).message || String(e);
+  if (/JWT expired|invalid JWT/i.test(m)) return "Your session expired. Sign in again.";
+  if (/Failed to fetch|NetworkError/i.test(m)) return "Can't reach the server. Check your connection and try again.";
+  return m;
+}
+
+/** Call an RPC and throw a readable error on failure. */
+export async function rpc<T = unknown>(fn: string, args?: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw new Error(errText(error));
+  return data as T;
+}

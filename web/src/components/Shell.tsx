@@ -1,0 +1,118 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useAuth } from "../lib/auth";
+import { db, q } from "../lib/data";
+import { fdatetime } from "../lib/format";
+import { rpc } from "../lib/supabase";
+import { Icon } from "./ui";
+
+type Notification = { id: string; title: string; body: string | null; link: string | null; is_read: boolean; created_at: string };
+
+export function Shell({ crumbs, children }: { crumbs: [string, string?][]; children: ReactNode }) {
+  const { access, can, signOut } = useAuth();
+  const nav = useNavigate();
+  const [queue, setQueue] = useState(0);
+  const [notes, setNotes] = useState<Notification[]>([]);
+  const [open, setOpen] = useState<"n" | "u" | null>(null);
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    const load = async () => {
+      try {
+        const ids = await rpc<string[]>("my_approval_queue");
+        const n = await q<Notification[]>(db.from("notifications").select("id,title,body,link,is_read,created_at")
+          .order("created_at", { ascending: false }).limit(30));
+        if (live) { setQueue(ids.length); setNotes(n); }
+      } catch { /* the header stays usable without these */ }
+    };
+    load();
+    const t = window.setInterval(load, 60000);
+    return () => { live = false; window.clearInterval(t); };
+  }, []);
+
+  const unread = notes.filter((n) => !n.is_read);
+  const openNote = async (n: Notification) => {
+    setOpen(null);
+    if (!n.is_read) {
+      await rpc("mark_notifications_read", { p_ids: [n.id] }).catch(() => {});
+      setNotes((cur) => cur.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+    }
+    if (n.link) nav(n.link);
+  };
+  const markAll = async () => {
+    await rpc("mark_notifications_read", { p_ids: unread.map((n) => n.id) }).catch(() => {});
+    setNotes((cur) => cur.map((x) => ({ ...x, is_read: true })));
+  };
+
+  const items: [string, string, string, boolean][] = [
+    ["/", "Dashboard", "grid", true],
+    ["/projects", "Projects", "folder", true],
+    ["/purchase-orders", "Purchase Orders", "file", true],
+    ["/vendors", "Vendors", "store", true],
+    ["/approvals", "Approvals", "check", can("po.approve")],
+    ["/settings", "Settings", "gear", can("users.manage") || can("settings.manage") || can("numbering.configure")],
+  ];
+  const initials = (access?.full_name || access?.email || "?").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+
+  return (
+    <div className="app">
+      <aside className="side">
+        <div className="brand"><div className="logo">MCA</div><div><b>MCA Procurement</b><span>MC Aquatic Construction</span></div></div>
+        <nav className="nav">
+          {items.filter((i) => i[3]).map(([to, l, ic]) => (
+            <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => (isActive ? "on" : "")} title={l}>
+              <Icon n={ic} /><span>{l}</span>
+              {to === "/approvals" && queue > 0 && <span className="cnt">{queue}</span>}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="side-foot">Procurement</div>
+      </aside>
+      <div className="main">
+        <header className="top">
+          <div className="crumb">
+            {crumbs.map(([t, to], i) => i === crumbs.length - 1
+              ? <b key={i}>{t}</b>
+              : <span key={i} style={{ display: "contents" }}><Link to={to || "/"} className="muted">{t}</Link><Icon n="chev" /></span>)}
+          </div>
+          <form className="search" onSubmit={(e) => { e.preventDefault(); if (search.trim()) nav(`/purchase-orders?q=${encodeURIComponent(search.trim())}`); }}>
+            <Icon n="search" />
+            <input placeholder="Search POs by number, vendor or description" aria-label="Search purchase orders"
+              value={search} onChange={(e) => setSearch(e.target.value)} />
+          </form>
+          <div className="rel">
+            <button className="iconbtn" aria-label="Notifications" onClick={() => setOpen(open === "n" ? null : "n")}>
+              <Icon n="bell" />{unread.length > 0 && <span className="dot" />}
+            </button>
+            {open === "n" && (
+              <div className="notif">
+                <div className="card-h"><h3>Notifications</h3>{unread.length > 0 && <div className="acts"><button className="btn sm ghost" onClick={markAll}>Mark all read</button></div>}</div>
+                {notes.length === 0 ? <div className="empty">No notifications yet.</div> : (
+                  <ul className="list">{notes.map((n) => (
+                    <li key={n.id} className={n.is_read ? "" : "unread"} onClick={() => openNote(n)}>
+                      <div><div className="t1" style={{ whiteSpace: "normal" }}>{n.title}</div>
+                        {n.body && <div className="t2">{n.body}</div>}<div className="t2">{fdatetime(n.created_at)}</div></div>
+                    </li>))}</ul>)}
+              </div>)}
+          </div>
+          <div className="rel">
+            <button className="avatar" style={{ border: 0, cursor: "pointer" }} aria-label="Account" onClick={() => setOpen(open === "u" ? null : "u")}>{initials}</button>
+            {open === "u" && (
+              <div className="menu">
+                <div style={{ padding: "8px 10px" }}><b>{access?.full_name || access?.email}</b><div className="faint" style={{ fontSize: 12 }}>{access?.email}</div>
+                  <div className="faint" style={{ fontSize: 12, marginTop: 4 }}>{access?.roles.map((r) => r.replace(/_/g, " ")).join(", ") || "No role"}</div></div>
+                <button className="mi" onClick={signOut}>Sign out</button>
+              </div>)}
+          </div>
+        </header>
+        <main className="page">{children}</main>
+      </div>
+      <nav className="mbar">
+        {items.filter((i) => i[3]).slice(0, 5).map(([to, l, ic]) => (
+          <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => (isActive ? "on" : "")}><Icon n={ic} />{l.split(" ")[0]}</NavLink>
+        ))}
+      </nav>
+    </div>
+  );
+}
