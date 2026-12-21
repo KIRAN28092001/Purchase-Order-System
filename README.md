@@ -11,7 +11,8 @@ Procurement and purchase order management for MC Aquatic Construction. It runs o
 - Budgets: a budget per project and cost code, locked as the baseline, changed only through approved adjustments. Committed, pending and received by cost code, with alerts at 75%, 90% and 100%.
 - Invoices: vendor invoices and credit notes on a PO, matched to what was received and the PO price. A clean match is approved for payment. A mismatch goes on hold until a second person releases or rejects it.
 - Payments: one payment to a vendor covers several approved invoices, releases retainage and uses open credit notes. Paid status comes from the payments. The person who recorded an invoice can't pay it.
-- Next: reconciliation, documents and reporting.
+- Reconciliation: each PO is checked for goods billed but not received, billing past the order or the PO total, and payments past what was billed. Each problem stays open until someone in accounting accepts it with a reason or the records catch up, and a PO can't be closed while one is open. A ledger check per vendor confirms invoiced less paid matches what is open on each document.
+- Next: documents and reporting.
 
 ## Contents
 

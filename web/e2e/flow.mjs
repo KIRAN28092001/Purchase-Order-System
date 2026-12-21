@@ -247,6 +247,23 @@ if (paid !== "$7,031.93") throw new Error("PO paid should be $7,031.93, got " + 
 if (await page.locator(`li:has-text("${poNo}-INV01") button:has-text('Void')`).count()) throw new Error("paid invoice can be voided");
 step("admin paid both invoices by check");
 
+// Reconciliation: the four figures for the PO and the vendor ledger check
+await page.click("a[href='/reconciliation']");
+await page.waitForSelector("h1:has-text('Reconciliation')");
+const openItems = await page.locator(".kpi").nth(0).locator(".v").innerText();
+console.log("open reconciliation items", openItems);
+await page.screenshot({ path: out("06j-reconciliation"), fullPage: true });
+await page.click("button[role='tab']:has-text('Purchase orders')");
+const reconRow = page.locator("tr", { hasText: poNo });
+const reconPaid = await reconRow.locator("td[data-l='Paid']").innerText();
+if (reconPaid !== "$7,031.93") throw new Error("reconciliation paid " + reconPaid);
+await page.screenshot({ path: out("06k-reconciliation-pos"), fullPage: true });
+await page.click("button[role='tab']:has-text('Vendor balances')");
+await page.waitForSelector("text=Balanced");
+if (await page.locator("text=Off by").count()) throw new Error("vendor ledger is off");
+await page.screenshot({ path: out("06l-reconciliation-vendors") });
+step("reconciliation shows the PO paid and the vendor ledger balanced");
+
 // PM starts a revision that raises the amount
 await login("pm@example.test");
 await page.click("a[href='/purchase-orders']");
@@ -342,6 +359,10 @@ await page.goto(BASE + "/invoices"); await page.waitForSelector("text=Open to pa
 await page.screenshot({ path: out("16-mobile-invoices"), fullPage: true });
 const overflow3 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 console.log("mobile invoices overflow px", overflow3, "project", overflowP);
+await page.goto(BASE + "/reconciliation"); await page.waitForSelector("text=Ready to close");
+await page.click("button[role='tab']:has-text('Purchase orders')");
+await page.screenshot({ path: out("17-mobile-reconciliation"), fullPage: true });
+console.log("mobile reconciliation overflow px", await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth));
 const overflow2 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 console.log("mobile project overflow px", overflow2);
 

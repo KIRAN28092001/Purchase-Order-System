@@ -15,8 +15,9 @@ The procurement database runs in its own Supabase project, separate from the MCA
 | `20261224000100_budgets` | Budgets by project and cost code, locking, budget adjustments with approval, threshold alerts, and the read functions `budget_summary`, `po_budget_impact` and `project_budget_info` |
 | `20261225000100_invoices` | Vendor invoices and credit notes (`record_vendor_invoice`, `decide_vendor_invoice`, `void_vendor_invoice`), matching against receiving and the PO, retainage, the `po_invoicing` view, and invoiced amounts on `po_summary` and `budget_summary` |
 | `20261226000100_payments` | Vendor payments (`record_payment`, `void_payment`) applied to invoices, retainage and credit notes, the `invoice_balances` and `payables` views, and paid amounts on `po_summary`, `project_summary` and `vendor_summary` |
+| `20261227000100_reconciliation` | Reconciliation items opened and cleared by deferred triggers on receipts, invoices, payments and PO revisions, `resolve_reconciliation_item`, a close guard on POs, and the `po_reconciliation` and `vendor_balances` views. It checks every existing PO once when applied |
 
-Not built yet: reconciliation and documents. The web app is in `web/` (see `web/README.md`). See the roadmap in `phase-1-architecture-assessment.md`.
+Not built yet: documents and reporting. The web app is in `web/` (see `web/README.md`). See the roadmap in `phase-1-architecture-assessment.md`.
 
 ## Security settings to change in the Supabase dashboard
 
@@ -44,6 +45,7 @@ select id, 'administrator' from public.profiles where email = lower('<their emai
 - Budget alerts: 75%, 90% and 100% of a cost code's budget committed (`budget_alert_thresholds` in `app_settings`). Each threshold alerts once per cost code. Spending on a cost code with no budget alerts once. Alerts start when the budget is locked.
 - Invoice matching: an invoice goes on hold if it bills more than was received or ordered, a price after discount above the PO (`invoice_price_tolerance_percent`, 0), a different tax rate, freight or charges above the PO, a running total above the approved total (`invoice_total_tolerance_amount`, 0), or has the same vendor, date and amount as another invoice. Someone with `reconcile.resolve` (Administrator, Accounting) releases or rejects it, and it can't be the person who recorded it. Credit notes can't credit more than has been billed.
 - Payments: numbered `PAY-{year}-{0001}` with no gaps. A payment can't be more than what is open on each invoice, retainage or credit note, and a paid invoice or used credit note can't be voided until its payment is voided. The person who recorded an invoice can't pay it (`payment_separation_of_duties`, on).
+- Reconciliation: items are `billed_not_received`, `billed_over_ordered`, `over_committed` and `vendor_credit`. Differences up to `reconcile_tolerance_amount` dollars or `reconcile_tolerance_percent` of the line or PO (both 0) are ignored. An accepted item stays accepted unless the difference grows. Accepting needs `reconcile.resolve` (accounting and admin) and writes an audit entry. Items are visible to `finance.view` and `reconcile.resolve` holders.
 - Due dates come from the vendor's terms ("Net 30" is 30 days after the invoice date) unless one is entered.
 - Settings table: company details for PO documents, default tax percent, budget alert thresholds, time zone (`Pacific/Honolulu`).
 

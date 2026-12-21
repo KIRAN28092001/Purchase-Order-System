@@ -11,6 +11,7 @@ import { fdate, fdatetime, personName, revLabel } from "../lib/format";
 import { money } from "../lib/money";
 import { errText, rpc } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
+import { RECON_KIND, ResolveModal, type ReconItem } from "./Reconciliation";
 
 type PO = { id: string; po_number: string; project_id: string; vendor_id: string; department_id: string | null; requested_by: string;
   project_manager_id: string | null; status: string; approved_revision_no: number | null; approved_total: number;
@@ -32,6 +33,7 @@ export function PODetailPage() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [resolving, setResolving] = useState<ReconItem | null>(null);
 
   const { data, error, loading, reload } = useLoad(async () => {
     const po = await q<PO>(db.from("purchase_orders").select("*").eq("id", id).single());
@@ -47,20 +49,21 @@ export function PODetailPage() {
       rpc<History[]>("po_history", { p_po: id }),
     ]);
     const revIds = revs.map((r) => r.id);
-    const [lines, steps, receiving, receipts, invoicing, invoices] = await Promise.all([
+    const [lines, steps, receiving, receipts, invoicing, invoices, recon] = await Promise.all([
       q<Line[]>(db.from("po_lines").select("*").in("revision_id", revIds).order("line_no")),
       q<Step[]>(db.from("po_approval_steps").select("*").in("revision_id", revIds).order("round").order("level")),
       q<ReceivingLine[]>(db.from("po_receiving").select("*").eq("po_id", id).order("line_no")),
       q<Receipt[]>(db.from("goods_receipts").select("*").eq("po_id", id).order("created_at", { ascending: false })),
       q<InvoicingLine[]>(db.from("po_invoicing").select("*").eq("po_id", id).order("line_no")),
       q<Invoice[]>(db.from("vendor_invoices").select("*").eq("po_id", id).order("created_at", { ascending: false })),
+      q<ReconItem[]>(db.from("reconciliation_items").select("*").eq("po_id", id).eq("status", "open").order("opened_at")),
     ]);
     const [ilines, balances] = invoices.length ? await Promise.all([
       q<InvoiceLine[]>(db.from("vendor_invoice_lines").select("*").in("invoice_id", invoices.map((i) => i.id))),
       q<Balance[]>(db.from("invoice_balances").select("*").eq("po_id", id))]) : [[], []];
     const rlines = receipts.length ? await q<ReceiptLine[]>(db.from("goods_receipt_lines").select("*").in("receipt_id", receipts.map((g) => g.id))) : [];
     return { po, sum, revs, project, vendor, people, codes: Object.fromEntries(codes.map((c) => [c.id, c])),
-      roles: Object.fromEntries(roles.map((r) => [r.id, r.name])), actions, history, lines, steps, receiving, receipts, rlines, invoicing, invoices, ilines, balances };
+      roles: Object.fromEntries(roles.map((r) => [r.id, r.name])), actions, history, lines, steps, receiving, receipts, rlines, invoicing, invoices, ilines, balances, recon };
   }, [id]);
 
   if (loading && !data) return <Shell crumbs={[["Purchase Orders", "/purchase-orders"], ["Loading"]]}><Loading /></Shell>;
@@ -131,6 +134,11 @@ export function PODetailPage() {
 
       {po.status === "voided" && <div className="callout red" style={{ marginTop: 0, marginBottom: 16 }}>Voided {fdatetime(po.voided_at)}. {po.void_reason}</div>}
       {po.status === "closed" && <div className="callout blue" style={{ marginTop: 0, marginBottom: 16 }}>Closed {fdatetime(po.closed_at)}. {po.close_reason}</div>}
+      {data.recon.length > 0 && <div className="callout amber" style={{ marginTop: 0, marginBottom: 16 }}><div>
+        <b style={{ fontWeight: 600 }}>{data.recon.length === 1 ? "1 reconciliation item is open" : `${data.recon.length} reconciliation items are open`}.</b> The PO can't be closed until each one is accepted or the records catch up.
+        <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{data.recon.map((r) => <li key={r.id}>{RECON_KIND[r.kind]}: {r.message}, {money(r.amount)}
+          {can("reconcile.resolve") && <> <button className="btn sm ghost" onClick={() => setResolving(r)}>Accept</button></>}</li>)}</ul>
+      </div></div>}
 
       <div className="card strip strip6" style={{ marginBottom: 16 }}>
         <div><div className="l">Current approved</div><div className="v num">{po.approved_revision_no !== null ? money(po.approved_total) : "None yet"}</div><div className="s">{po.approved_revision_no !== null ? `${revLabel(po.approved_revision_no)} · original ${money(sum.original_amount)}` : `Original ${money(sum.original_amount)}`}</div></div>
@@ -235,6 +243,8 @@ export function PODetailPage() {
           {d.ask && <Field label={d.ask} req={d.need}><textarea className="inp" value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} autoFocus /></Field>}
           {err && <div className="err" role="alert" style={{ marginTop: 12 }}>{err}</div>}
         </Modal>)}
+      {resolving && <ResolveModal item={{ ...resolving, purchase_orders: { po_number: po.po_number } }} onClose={() => setResolving(null)}
+        onDone={() => { setResolving(null); reload(); }} />}
     </Shell>
   );
 }

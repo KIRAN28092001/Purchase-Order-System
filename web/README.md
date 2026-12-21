@@ -37,6 +37,7 @@ https://kiran28092001.github.io/Purchase-Order-System/ serves the `gh-pages` bra
 | Receiving | POs waiting for delivery and recent receipts. On a PO: receive goods by line (partial is fine), record returns with a reason, void a receipt entered in error |
 | Invoices | Invoices on hold, approved for payment, past due and retainage held. On a PO: record an invoice or credit note (prefilled from what was received), see why one is on hold, release, reject or void it |
 | Payments | Open to pay, past due, retainage held and paid this month. Record a payment to a vendor across several invoices, with retainage releases and open credits. Void a payment entered in error |
+| Reconciliation | Open items with the reason each PO doesn't add up, accepting one with a reason, the four figures per PO with what is received and not billed and a Close button once a PO is ready, vendor balances with the ledger check, and the history of accepted and cleared items. A PO with open items shows them at the top |
 | Vendors | List, profile, create and edit, tax ID, W-9 and insurance dates (vendor.manage only) |
 | Settings | Users and roles, approval levels, PO number format, cost codes |
 
