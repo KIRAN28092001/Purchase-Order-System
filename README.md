@@ -1,10 +1,12 @@
 # MCA Procurement
 
-Procurement and purchase order management for MC Aquatic Construction, built as a module on the existing MCA Tool (Supabase).
+Procurement and purchase order management for MC Aquatic Construction. It runs on its own Supabase project, separate from the MCA Tool.
 
 ## Status
 
-Phase 1 (architecture assessment) and Phase 2 (UI/UX blueprint) are done. Nothing has been changed in the production database. Phase 3 is waiting on the open decisions in the assessment.
+- Phase 1 (architecture assessment) and Phase 2 (UI/UX blueprint): done.
+- Phase 3 and the Phase 4 backend: users, roles, projects, vendors, PO numbering, purchase orders, revisions and approvals are live in the procurement Supabase project, with tests. See `docs/setup.md`.
+- Next: goods received, budgets, invoices and payments, then the web app.
 
 ## Contents
 
@@ -14,3 +16,6 @@ Phase 1 (architecture assessment) and Phase 2 (UI/UX blueprint) are done. Nothin
 | `docs/design-system.md` | Colors, type, spacing, layout, badges and chart rules |
 | `design/prototype/index.html` | Clickable design blueprint. Open it in a browser. Uses fictional sample data. |
 | `design/prototype/preview-dashboard.png` | Dashboard screenshot |
+| `docs/setup.md` | What the database contains, dashboard security settings, first administrator, tests |
+| `supabase/migrations/` | Database migrations, applied in file-name order |
+| `supabase/tests/` | Local test harness, lifecycle tests, concurrency test |
