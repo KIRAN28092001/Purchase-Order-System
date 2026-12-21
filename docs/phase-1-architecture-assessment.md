@@ -3,6 +3,15 @@
 Date: 2026-12-21
 Scope: read-only inspection of the existing MCA Tool. Nothing in production was changed.
 
+## Decision update (2026-12-21)
+
+MCA Procurement will run in its own new Supabase project, completely separate from the MCA Tool's project. Sections 4, 6 and 7 below describe the in-tool option and are kept for reference. What changes:
+
+- Procurement has its own Supabase Auth, its own user profiles and roles, and its own projects table with job number, PM, client, contract value and budget fields.
+- Nothing is written to the MCA Tool's database. The tool stays exactly as it is.
+- Users sign in to procurement separately. Projects and employees are entered in procurement (or imported once from a CSV export).
+- The architecture rules stay the same: writes go through permission-checked database functions, money uses exact decimals, PO numbers come from a locked counter, and commitments, receipts, invoices and payments are separate records.
+
 This document covers the nine Phase 1 deliverables from the master brief. Open decisions are collected at the end. Several of them block Phase 3.
 
 ## Contents
@@ -37,7 +46,7 @@ I did not find the MCA Tool frontend source in any repository this session can r
 
 The MCA Tool is a "thick database" application on Supabase.
 
-- Business logic lives in about 80 `SECURITY DEFINER` PL/pgSQL functions. The frontend calls them through PostgREST at `/rest/v1/rpc/<name>`. Examples: `submit_tool_request`, `decide_tool_request`, `checkout_scan`, `initiate_transfer`, `return_tool`.
+- Business logic lives in 69 PL/pgSQL functions in `public`, nearly all `SECURITY DEFINER`. The frontend calls them through PostgREST at `/rest/v1/rpc/<name>`. Examples: `submit_tool_request`, `decide_tool_request`, `checkout_scan`, `initiate_transfer`, `return_tool`.
 - Every table in `public` has row level security on. Tables are read through RLS policies; writes mostly go through the RPC functions.
 - Every definer function pins `search_path = public`.
 - Authentication is Supabase Auth (`auth.users`, 25 users). A trigger, `handle_new_user`, creates the matching `public.profiles` row and handles invitations and self-registration approval.
