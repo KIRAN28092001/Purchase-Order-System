@@ -1,0 +1,91 @@
+# Nightly backup of the procurement database and its files.
+#
+# Needs these repository secrets (Settings, Secrets and variables, Actions):
+#   SUPABASE_DB_URL       Session pooler connection string from the Supabase Connect panel.
+#                         GitHub runners have IPv4 only, and the direct connection is IPv6.
+#   BACKUP_PASSPHRASE     Long random passphrase. Keep a copy somewhere safe: without it
+#                         the backups can't be opened.
+#   SUPABASE_URL          https://<ref>.supabase.co  (optional, for the files)
+#   SUPABASE_SERVICE_KEY  Secret key from Project Settings, API Keys (optional, for the files)
+#
+# The repository is public, so the backup is encrypted before upload and kept as a
+# workflow artifact for 30 days. Nothing is committed. Restore steps: docs/production.md.
+
+name: Backup
+
+on:
+  schedule:
+    - cron: "17 13 * * *" # 03:17 in Honolulu
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the secrets are set
+        run: |
+          [ -n "$SUPABASE_DB_URL" ] || { echo "::error::SUPABASE_DB_URL is not set"; exit 1; }
+          [ -n "$BACKUP_PASSPHRASE" ] || { echo "::error::BACKUP_PASSPHRASE is not set"; exit 1; }
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.7.0
+
+      - name: Dump the database
+        run: |
+          mkdir -p backup
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/roles.sql --role-only
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/schema.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/data.sql --use-copy --data-only \
+            -x "storage.buckets_vectors" -x "storage.vector_indexes"
+          ls -la backup
+
+      - name: Download the files
+        if: env.SUPABASE_URL != '' && env.SUPABASE_SERVICE_KEY != ''
+        run: node scripts/backup-storage.mjs backup/storage
+
+      - name: Check the backup restores
+        run: |
+          mkdir -p "$RUNNER_TEMP/restore-check" && cd "$RUNNER_TEMP/restore-check"
+          supabase init --force >/dev/null
+          supabase db start
+          LOCAL_DB=$(supabase status -o json | jq -r '.DB_URL')
+          psql --single-transaction --variable ON_ERROR_STOP=1 \
+            --file "$GITHUB_WORKSPACE/backup/roles.sql" \
+            --file "$GITHUB_WORKSPACE/backup/schema.sql" \
+            --command 'SET session_replication_role = replica' \
+            --file "$GITHUB_WORKSPACE/backup/data.sql" \
+            --dbname "$LOCAL_DB"
+          psql -At --dbname "$LOCAL_DB" \
+            -c "select 'restored: ' || (select count(*) from public.purchase_orders) || ' POs, ' || (select count(*) from public.audit_logs) || ' audit rows'"
+          supabase stop --no-backup
+
+      - name: Encrypt
+        run: |
+          name="mca-procurement-$(TZ=Pacific/Honolulu date +%Y-%m-%d-%H%M)"
+          tar -czf - backup | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 \
+            --symmetric --cipher-algo AES256 -o "$name.tar.gz.gpg" 3<<<"$BACKUP_PASSPHRASE"
+          rm -rf backup
+          echo "NAME=$name" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}.tar.gz.gpg
+          retention-days: 30
+          if-no-files-found: error
