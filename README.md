@@ -25,6 +25,7 @@ Procurement and purchase order management for MC Aquatic Construction. It runs o
 | `design/prototype/index.html` | Clickable design blueprint. Open it in a browser. Uses fictional sample data. |
 | `design/prototype/preview-dashboard.png` | Dashboard screenshot |
 | `docs/setup.md` | What the database contains, dashboard security settings, first administrator, tests |
+| `docs/security-qa.md` | Phase 11 security and QA review: what was checked, what was fixed, what is open |
 | `supabase/migrations/` | Database migrations, applied in file-name order |
 | `supabase/functions/documents/` | Edge Function that checks and stores attached files and makes PO PDFs |
 | `supabase/tests/` | Local test harness, lifecycle tests, concurrency test |

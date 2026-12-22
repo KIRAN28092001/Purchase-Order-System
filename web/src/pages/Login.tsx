@@ -105,6 +105,7 @@ export function SetPassword() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (pw.length < 10) { setErr("Use at least 10 characters."); return; }
+    if (!/[a-z]/.test(pw) || !/[A-Z]/.test(pw) || !/[0-9]/.test(pw)) { setErr("Use upper and lower case letters and at least one number."); return; }
     if (pw !== pw2) { setErr("The two passwords don't match."); return; }
     setBusy(true); setErr("");
     const { error } = await supabase.auth.updateUser({ password: pw });

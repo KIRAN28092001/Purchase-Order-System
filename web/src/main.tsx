@@ -62,6 +62,19 @@ function App() {
   );
 }
 
+// Refuse to run inside another site's frame (clickjacking). GitHub Pages can't send
+// X-Frame-Options or frame-ancestors, so the page checks for itself.
+if (window.top !== window.self) {
+  document.body.innerHTML = "";
+  const p = document.createElement("p");
+  p.style.cssText = "font:15px system-ui;padding:24px";
+  const a = document.createElement("a");
+  a.href = window.location.href; a.target = "_top"; a.rel = "noopener"; a.textContent = "Open MCA Procurement in its own window";
+  p.append(a);
+  document.body.append(p);
+  throw new Error("MCA Procurement won't run inside a frame");
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "")}>

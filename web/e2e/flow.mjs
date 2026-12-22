@@ -450,6 +450,18 @@ console.log("mobile notifications overflow px", await page.evaluate(() => docume
 const overflow2 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 console.log("mobile project overflow px", overflow2);
 
+// Hardening: the page carries its own security policy and won't run inside another site's frame.
+await page.goto(BASE + "/"); await page.waitForSelector(".avatar");
+const policy = await page.locator("meta[http-equiv='Content-Security-Policy']").getAttribute("content");
+if (!policy || !policy.includes("script-src 'self'") || !policy.includes("object-src 'none'")) throw new Error("no security policy: " + policy);
+const framer = await ctx.newPage();
+await framer.setContent(`<iframe src="${BASE}/" width="800" height="400"></iframe>`);
+const frame = await (await framer.waitForSelector("iframe")).contentFrame();
+await frame.waitForSelector("text=Open MCA Procurement in its own window");
+if (await frame.locator(".side, #em").count()) throw new Error("the app ran inside a frame");
+await framer.close();
+step("security policy present, framing refused");
+
 // Notification emails: the queued copies go out through the fake mailbox, once, with app links.
 const kick = (secret) => fetch(BASE + "/functions/v1/send-emails", { method: "POST", headers: { "x-cron-secret": secret } });
 if ((await kick("wrong")).status !== 401) throw new Error("send-emails accepted a wrong secret");

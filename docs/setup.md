@@ -22,6 +22,7 @@ The procurement database runs in its own Supabase project, separate from the MCA
 | `20261230000100_notifications` | Notification settings per person (`notification_prefs`, `set_notification_pref`), `mark_all_notifications_read`, `notify` honoring the settings, and the daily `run_notification_reminders` job, scheduled with pg_cron where it is available |
 | `20261230000200_notification_email` | The email queue (`claim_notification_emails`, `finish_notification_emails` for the Edge Function only), email on or off per kind (`set_notification_email`), `notification_email_status` for administrators, and a pg_cron job that calls the `send-emails` function every 5 minutes |
 | `20261230000300_pg_net_schema` | Moves the pg_net extension from `public` to `extensions` where it was installed in `public` |
+| `20261231000100_hardening` | 2,000-character limit on PO void and close reasons, and roles, permissions and departments readable by active users only |
 
 The web app is in `web/` (see `web/README.md`). See the roadmap in `phase-1-architecture-assessment.md`.
 
@@ -65,7 +66,10 @@ Until `SMTP_PASS` is saved the function sends nothing and emails stay queued. Co
 ## Security settings to change in the Supabase dashboard
 
 1. Authentication, Sign In / Providers: turn off "Allow new users to sign up". Add people under Authentication, Users, Add user (or invite them).
-2. Authentication, Passwords: turn on leaked password protection.
+2. Authentication, Passwords: minimum length 10, with lower case, upper case and numbers required. The app's set-password screen checks the same rule.
+3. Authentication, Passwords: leaked password protection, if the project is on the Pro plan or above. It isn't available on the Free plan.
+
+The live project has 1 and 2. See `docs/security-qa.md` for the review and what is left.
 
 New users start inactive with no role. An administrator activates them and assigns roles.
 
