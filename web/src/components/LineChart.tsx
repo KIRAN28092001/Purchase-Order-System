@@ -57,11 +57,11 @@ export function LineChart({ labels, series, title }: { labels: string[]; series:
         }}>
         <svg width={w} height={H} style={{ display: "block" }}>
           {ticks.map((t) => <g key={t}>
-            <line x1={PAD.l} x2={w - PAD.r} y1={y(t)} y2={y(t)} stroke="#e8eaee" strokeWidth={1} />
+            <line x1={PAD.l} x2={w - PAD.r} y1={y(t)} y2={y(t)} stroke="#e8e0d3" strokeWidth={1} />
             <text x={PAD.l - 8} y={y(t) + 4} textAnchor="end" className="lc-ax">{tick(t, max)}</text>
           </g>)}
           {labels.map((l, i) => i % every === 0 || i === n - 1 ? <text key={l} x={x(i)} y={H - 8} textAnchor="middle" className="lc-ax">{l}</text> : null)}
-          {at != null && <line x1={x(at)} x2={x(at)} y1={PAD.t} y2={PAD.t + ph} stroke="#9aa3b2" strokeWidth={1} />}
+          {at != null && <line x1={x(at)} x2={x(at)} y1={PAD.t} y2={PAD.t + ph} stroke="#a39584" strokeWidth={1} />}
           {series.map((s) => <polyline key={s.key} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round"
             points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")} />)}
           {series.map((s) => {

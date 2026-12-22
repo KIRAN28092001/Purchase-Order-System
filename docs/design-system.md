@@ -27,17 +27,20 @@ I reviewed every route (dashboard, projects, project workspace, PO list, PO deta
 
 ## Color
 
+The palette is "warm workshop": a dark stone frame, warm paper sheets and an amber accent. It follows the sign-in loop's colors (paper `#efe6d8`, stone `#1c1917`, amber `#b45309`).
+
 | Token | Value | Use |
 |---|---|---|
-| `--ink-950` / `--ink-900` | `#060b15` / `#0a1322` | Frame, header band, sign-in stage |
-| `--ink-800` / `--ink-700` | `#132139` / `#1b2d4b` | Raised surfaces on ink |
-| `--ink-text` / `-2` / `-3` | `#e8edf6` / `#9eabc1` / `#7b89a1` | Text on ink |
-| `--signal` | `#5b9bff` | Blue light on ink: active nav, focus on dark |
-| `--brass` | `#c9a462` | Metallic detail, used sparingly: logo rule, band rule, approval count |
-| `--bg` / `--card` | `#f1f3f6` / `#fff` | Sheet and panels |
-| `--text` / `-2` / `-3` | `#0d1524` / `#525e72` / `#626e82` | Text on sheets |
-| `--accent` | `#1d5fe0` | Primary actions, links, chart series 1 |
-| Status | green `#127a47`, amber `#9a5a00`, red `#b42318` | Always with a label, never color alone |
+| `--ink-950` / `--ink-900` | `#0f0d0b` / `#1a1714` | Frame and header band |
+| `--ink-800` / `--ink-700` | `#28231e` / `#3a322a` | Raised surfaces on the frame |
+| `--ink-text` / `-2` / `-3` | `#f3ece0` / `#c4b6a2` / `#a39584` | Text on the frame |
+| `--signal` | `#e3a04f` | Amber light on the frame: active nav, focus on dark |
+| `--brass` | `#d99b52` | Detail, used sparingly: logo rule, band rule, approval count |
+| `--bg` / `--card` | `#f3ece1` / `#fff` | Sheet and panels |
+| `--text` / `-2` / `-3` | `#1c1917` / `#57514a` / `#675d54` | Text on sheets |
+| `--accent` | `#a3480b` | Primary actions, links, chart series 1. Darker than the loop's amber so links pass 4.5:1 on the paper background |
+| `--info` / `--blue-bg` | `#1f4f7a` / `#e3ebf2` | Informational badges and callouts, in the loop's truck blue, so they don't read as warnings |
+| Status | green `#127a47`, ochre `#7a5f00`, red `#b42318` | Always with a label, never color alone. Warning moved from amber to ochre so it stays apart from the accent |
 
 ## Type
 
@@ -79,20 +82,19 @@ Easing curves: `--e-out` `cubic-bezier(.16,1,.3,1)` for arrivals, `--e-in` `cubi
 | Between sections in the side bar | A sideways move in side bar order. The active indicator slides to the new item |
 | Tabs and filters on one screen | The header holds still and only the content changes |
 | Typing in a filter box | No transition |
-| Signing in | The orbit falls away and the workspace comes forward. The side bar and top bar slide in |
+| Signing in | The sign-in stage falls away and the workspace comes forward. The side bar and top bar slide in |
 
 Before revealing the new screen, it waits up to about 0.4 s for that screen's data, so the header lands with its real title instead of a spinner. The side bar and top bar never animate during ordinary navigation. With reduced motion turned on, or in a browser without view transitions, navigation behaves exactly as it did before.
 
-## The procurement orbit
+## The sign-in loop
 
-The sign-in stage (`web/src/components/orbit-scene.ts`) is a Three.js scene: an aquatic center with a glass hall, a curved metal roof, a lit lap pool and a crane. Three tilted orbits circle it. Purchase orders, a delivery truck, vendor packages, steel, pipe, an invoice and a payment travel around it, faster on the near side of each orbit and slower on the far side. Everything is built from simple shapes and drawn textures, so there are no model files.
+The sign-in screen shows the three-stage procurement loop (`web/src/components/McaThreeStageLoop.tsx`), drawn on a 2D canvas and timed with GSAP. Stage 1: the PO goes from the project manager to procurement and is approved. Stage 2: the vendor takes it and loads crates on a flatbed. Stage 3: the truck drives over and the project manager unloads with a forklift. It loops every 24 seconds.
 
-- It loads in its own chunk on the sign-in screen only: 148 KB compressed. The workspace never loads it.
-- It pauses when the tab is hidden and frees every GPU resource when you leave the screen.
-- On low-powered devices it drops shadows, lowers the pixel ratio and uses fewer particles.
-- With reduced motion it renders one still frame.
-- Phones and browsers without WebGL get an SVG orbit with the same idea.
-- The form works the moment the page loads. The scene never blocks it.
+- It and GSAP load in their own chunk on the sign-in screens only: 31 KB compressed. The workspace never loads them.
+- The sign-in screen uses `resolution="auto"`, which sizes the canvas to its box times the pixel ratio (max 2). The 8K default would ask phones for a canvas bigger than iPhone Safari allows.
+- The bar under it has Pause and a scrub bar, so moving content can be stopped. The resolution, frame rate and WebM export controls are still in the component (`controls="full"`) but not shown on sign-in.
+- With reduced motion it shows one still frame from stage 3 and starts paused.
+- On phones the form comes first and the loop sits below it.
 
 ## Financial visuals
 
@@ -134,9 +136,8 @@ Committed and pending are told apart by texture as well as color, and each bar h
 ## Performance
 
 - Every screen but the dashboard loads in its own chunk. Once you're signed in, the rest download in the background, so moving between screens doesn't wait. The main bundle went from 194 KB to 153 KB compressed. Most of what's left is React, the router and the Supabase client.
-- The orbit scene (150 KB compressed) loads only on the sign-in screen, and only once the browser is idle and nobody is typing. It compiles its shaders before the first frame and fades in when ready.
-- The scene watches its own frame rate. If a device can't hold about 30 frames a second, it drops shadows and resolution; if that isn't enough, it settles on one still frame.
-- Measured on the sign-in screen with the CPU slowed 4x and 3D drawn in software (worse than any real device): the form is usable in about 0.5 s, and a keystroke shows up within 15 to 50 ms.
+- The sign-in loop (31 KB compressed, GSAP included) loads only on the sign-in screens. It replaced the Three.js orbit (150 KB).
+- Measured on the sign-in screen while the loop plays: a keystroke shows up within 15 to 21 ms and the page holds 60 frames a second. With the CPU slowed 4x it is 15 to 80 ms and 53 frames a second.
 
 ## Accessibility checks
 
@@ -175,7 +176,7 @@ To run the walkthrough with reduced motion, set `REDUCED=1`.
 |---|---|---|
 | 1 | Audit of every screen | Done |
 | 2 | Design system: color, type, shape, motion tokens | Done |
-| 3 | Procurement orbit sign-in | Done |
+| 3 | Sign-in stage (now the three-stage loop) | Done |
 | 4 | Workspace transitions and shared elements | Done |
 | 5 | Financial visual theatre: rolling figures, ledger strips, commitment bars, PO lifecycle | Done |
 | 6 | Dashboard and project workspace compositions | Done |

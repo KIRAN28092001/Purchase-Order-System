@@ -1,20 +1,23 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Orbit } from "../components/Orbit";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+
+// The loop and GSAP load in their own chunk, only on these screens.
+const Loop = lazy(() => import("../components/McaThreeStageLoop"));
 import { useAuth } from "../lib/auth";
 import { enterWorkspace, holdLogin } from "../lib/motion";
 import { errText, supabase } from "../lib/supabase";
 
-// Every screen before the workspace shares the stage: the procurement orbit behind, a short
-// statement on the left, the panel on the right.
+// Every screen before the workspace shares the stage: the three-stage procurement loop and a
+// short statement on the left, the panel on the right.
 function AuthCard({ title, lead, children }: { title: string; lead?: string; children: React.ReactNode }) {
   return (
     <div className="stage">
-      <Orbit />
       <aside className="stage-copy" aria-label="About MCA Procurement">
         <div className="eyebrow">MC Aquatic Construction</div>
-        <p className="stage-title">Every purchase, delivery, invoice and payment, in one orbit.</p>
+        <p className="stage-title">From approved PO to crates on site.</p>
+        <Suspense fallback={<div className="mca-loop mca-loop-wait" />}>
+          <Loop resolution="auto" controls="playback" />
+        </Suspense>
         <p>Procurement and cost control for every MCA job, from the first PO to the last payment.</p>
-        <div className="lc-steps"><span>PO</span><span>Approval</span><span>Delivery</span><span>Invoice</span><span>Payment</span></div>
       </aside>
       <main className="panel">
         <div className="brand">
