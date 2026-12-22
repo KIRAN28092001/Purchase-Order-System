@@ -41,7 +41,8 @@ function Users() {
   const [inviting, setInviting] = useState<Invite | "new" | null>(null);
   const [cancelling, setCancelling] = useState<Invite | null>(null);
   const [approving, setApproving] = useState<Invite | null>(null);
-  const [show, setShow] = useState<"all" | "waiting">("all");
+  const [show, setShow] = useState<"all" | "waiting" | "removed">("all");
+  const [restoring, setRestoring] = useState<Profile | null>(null);
   const { data, error, loading, reload } = useLoad(async () => {
     const [people, roles, ur, depts, invites] = await Promise.all([
       loadPeople(),
@@ -60,8 +61,10 @@ function Users() {
   const open = data.invites.filter((i) => !i.accepted);
   const ready = data.invites.filter((i) => i.accepted);
   const invitedIds = new Set(data.invites.map((i) => i.user_id).filter(Boolean));
-  const waiting = data.people.filter((p) => !p.is_active);
-  const rows = (show === "waiting" ? waiting : data.people).filter((p) => !invitedIds.has(p.id));
+  const removed = data.people.filter((p) => p.removed_at);
+  const current = data.people.filter((p) => !p.removed_at && !invitedIds.has(p.id));
+  const waiting = current.filter((p) => !p.is_active);
+  const rows = show === "removed" ? removed : show === "waiting" ? waiting : current;
   return (
     <div className="stack">
       {ready.length > 0 && <div className="card">
@@ -100,7 +103,8 @@ function Users() {
       <div className="card">
         <div className="toolbar">
           <div className="seg"><button className={show === "all" ? "on" : ""} onClick={() => setShow("all")}>All users</button>
-            <button className={show === "waiting" ? "on" : ""} onClick={() => setShow("waiting")}>Inactive ({waiting.filter((p) => !invitedIds.has(p.id)).length})</button></div>
+            <button className={show === "waiting" ? "on" : ""} onClick={() => setShow("waiting")}>Inactive ({waiting.length})</button>
+            {removed.length > 0 && <button className={show === "removed" ? "on" : ""} onClick={() => setShow("removed")}>Removed ({removed.length})</button>}</div>
           <div className="sp" />
           <button className="btn pri sm" onClick={() => setInviting("new")}><Icon n="plus" />Invite people</button>
         </div>
@@ -112,15 +116,27 @@ function Users() {
                 <td data-l="Name">{p.full_name || <span className="faint">No name</span>}{p.job_title && <div className="faint" style={{ fontSize: 12 }}>{p.job_title}</div>}</td>
                 <td data-l="Email" className="desc">{p.email}</td>
                 <td data-l="Roles">{(data.byUser[p.id] || []).map((r) => roleName[r]).join(", ") || <span className="faint">None</span>}</td>
-                <td data-l="Status">{p.is_active ? <Badge s="active" /> : <Badge s="pending" text="Inactive" />}</td>
+                <td data-l="Status">{p.removed_at
+                  ? <><Badge s="rejected" text="Removed" /><div className="faint" style={{ fontSize: 12, marginTop: 4 }}>{fdate(p.removed_at)}{p.remove_reason ? `: ${p.remove_reason}` : ""}</div></>
+                  : p.is_active ? <Badge s="active" /> : <Badge s="pending" text="Inactive" />}</td>
                 <td data-l="Joined">{fdate(p.created_at)}</td>
-                <td className="r"><button className="btn sm" onClick={() => setEditing(p)}>Edit</button></td>
+                <td className="r">{p.removed_at
+                  ? <button className="btn sm" onClick={() => setRestoring(p)}>Restore</button>
+                  : <button className="btn sm" onClick={() => setEditing(p)}>Edit</button>}</td>
               </tr>))}</tbody>
           </table></div>)}
         <p className="faint" style={{ fontSize: 12.5, margin: 0, padding: "10px 16px 14px" }}>Everyone starts inactive. Invited people get access once you approve them, after they choose a password.</p>
       </div>
       {editing && <UserForm user={editing} roles={data.roles} depts={data.depts} current={data.byUser[editing.id] || []}
         onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+      {restoring && <Modal title={`Restore ${restoring.full_name || restoring.email}`} onClose={() => setRestoring(null)}
+        footer={<><button className="btn" onClick={() => setRestoring(null)}>Cancel</button>
+          <button className="btn pri" onClick={async () => {
+            try { await edgeFn("remove-user", { action: "restore", user_id: restoring.id }); toast(`${restoring.full_name || restoring.email} restored`); setRestoring(null); setShow("all"); reload(); }
+            catch (e) { toast(errText(e), true); }
+          }}>Restore</button></>}>
+        <p style={{ margin: 0 }}>They can sign in again with their old password, but they stay inactive with no roles until you edit them and give them access.</p>
+      </Modal>}
       {inviting && <InviteForm invite={inviting === "new" ? null : inviting} roles={data.roles} depts={data.depts}
         onClose={() => setInviting(null)} onSent={(email, again) => { setInviting(null); toast(again ? `Invitation sent again to ${email}` : `Invitation sent to ${email}`); reload(); }} />}
       {cancelling && <Modal title={cancelling.accepted ? `Turn down ${cancelling.full_name}` : `Cancel the invite to ${cancelling.email}`} onClose={() => setCancelling(null)}
@@ -134,6 +150,29 @@ function Users() {
       {approving && <ApproveForm invite={approving} roles={data.roles} onClose={() => setApproving(null)}
         onDone={() => { toast(`${approving.full_name} approved`); setApproving(null); reload(); }} />}
     </div>
+  );
+}
+
+function RemoveUserForm({ user, onClose, onRemoved }: { user: Profile; onClose: () => void; onRemoved: () => void }) {
+  const toast = useToast();
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const name = user.full_name || user.email;
+  const run = async () => {
+    setBusy(true); setErr("");
+    try { await edgeFn("remove-user", { action: "remove", user_id: user.id, reason: reason.trim() }); toast(`${name} removed`); onRemoved(); }
+    catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={`Remove ${name}`} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn danger" disabled={busy || reason.trim().length < 2} onClick={run}>{busy ? "Removing" : "Remove user"}</button></>}>
+      <p style={{ marginTop: 0 }}>{user.email} won't be able to sign in. Their roles and project access are taken away, and they leave the user list.
+        Their name stays on the purchase orders, approvals and history they took part in. You can restore them later from the Removed list.</p>
+      <Field label="Reason" req><input className="inp" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example, left the company" autoFocus /></Field>
+      {err && <div className="err" role="alert" style={{ marginTop: 12 }}>{err}</div>}
+    </Modal>
   );
 }
 
@@ -218,6 +257,8 @@ function UserForm({ user, roles, depts, current, onClose, onSaved }: {
   const [sel, setSel] = useState<string[]>(current);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [removing, setRemoving] = useState(false);
+  if (removing) return <RemoveUserForm user={user} onClose={() => setRemoving(false)} onRemoved={onSaved} />;
   const save = async () => {
     if (f.is_active && sel.length === 0) { setErr("Give an active user at least one role."); return; }
     setBusy(true); setErr("");
@@ -233,7 +274,8 @@ function UserForm({ user, roles, depts, current, onClose, onSaved }: {
   };
   return (
     <Modal title={`Edit ${user.full_name || user.email}`} onClose={onClose} wide
-      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy} onClick={save}>{busy ? "Saving" : "Save user"}</button></>}>
+      footer={<>{user.id !== access?.user_id && <button className="btn danger" style={{ marginRight: "auto" }} onClick={() => setRemoving(true)}>Remove user</button>}
+        <button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy} onClick={save}>{busy ? "Saving" : "Save user"}</button></>}>
       <div className="fg" style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}>
         <Field label="Full name"><input className="inp" value={f.full_name} maxLength={120} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></Field>
         <Field label="Email"><input className="inp" value={user.email} readOnly /></Field>

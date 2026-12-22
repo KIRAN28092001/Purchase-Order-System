@@ -11,6 +11,7 @@ import { handle as sendEmails } from "../../supabase/functions/send-emails/core.
 import { handle as mcp } from "../../supabase/functions/mcp/core.js";
 import { handle as woSign } from "../../supabase/functions/work-order-sign/core.js";
 import { handle as inviteUser } from "../../supabase/functions/invite-user/core.js";
+import { handle as removeUser } from "../../supabase/functions/remove-user/core.js";
 
 const pdfLib = createRequire(import.meta.url)("pdf-lib");
 
@@ -96,6 +97,8 @@ http.createServer(async (req, res) => {
         catch { return json(res, 400, { error: "invalid_grant", error_description: "Invalid Refresh Token" }); }
       }
       const id = b.password === PASSWORD ? lookup(b.email || "") : null;
+      if (id && psql("select count(*) from auth.users where id = :'u' and banned_until > now()", { u: id }) !== "0")
+        return json(res, 400, { error: "invalid_grant", error_description: "User is banned", code: "user_banned", msg: "User is banned" });
       if (!id) return json(res, 400, { error: "invalid_grant", error_description: "Invalid login credentials", code: "invalid_credentials", msg: "Invalid login credentials" });
       return json(res, 200, session(id, b.email.toLowerCase()));
     }
@@ -105,6 +108,15 @@ http.createServer(async (req, res) => {
       // Setting a password from an invitation: the account counts as accepted from here.
       if (req.method === "PUT") psql("update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()), last_sign_in_at = now() where id = :'u'", { u: c.sub });
       return json(res, 200, userObj(c.sub, c.email));
+    }
+    if (p.startsWith("admin/users/") && req.method === "PUT") {
+      // Supabase Auth's ban: service key only. "none" lifts it.
+      const c = verify((req.headers.authorization || "").replace(/^Bearer /, ""));
+      if (c?.role !== "service_role") return json(res, 401, { msg: "service role only" });
+      const b = JSON.parse(body || "{}");
+      const id = p.slice("admin/users/".length);
+      psql(`update auth.users set banned_until = ${b.ban_duration === "none" ? "null" : "now() + interval '100 years'"} where id = :'u'`, { u: id });
+      return json(res, 200, userObj(id, ""));
     }
     if (p === "invite") {
       // Supabase Auth's invite: service key only. Makes the account (the new-user trigger runs)
@@ -148,6 +160,11 @@ http.createServer(async (req, res) => {
     const body = req.method === "POST" ? await readBuf(req) : undefined;
     const headers = new Headers(req.headers); headers.set("x-forwarded-for", "203.0.113.7");
     const r = await woSign(new Request(ENV.url + url.pathname, { method: req.method, headers, body }), { url: ENV.url, serviceKey: ENV.serviceKey }, pdfLib);
+    res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
+  }
+  if (url.pathname === "/functions/v1/remove-user") {
+    const body = req.method === "POST" ? await readBuf(req) : undefined;
+    const r = await removeUser(new Request(ENV.url + url.pathname, { method: req.method, headers: req.headers, body }), ENV);
     res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
   }
   if (url.pathname === "/functions/v1/invite-user") {

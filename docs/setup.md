@@ -120,6 +120,14 @@ supabase functions deploy invite-user --no-verify-jwt --project-ref <project ref
 
 Invitation and password reset links last 24 hours (Authentication, Emails, "Email OTP expiration", 86400 seconds on the live project).
 
+### Removing people
+
+Settings, Users, Edit, Remove user, with a reason. Accounts aren't deleted, because purchase orders, approvals and the audit log keep the person's name. Removing someone blocks their sign-in (a ban in Supabase Auth), makes them inactive, takes away their roles and project memberships, cancels an open invite, and moves them to the Removed list. It is refused while they are still the project manager of an open job, the named approver in an approval rule, or the approver a PO is waiting on, and for the last administrator. Restore, on the Removed list, lets them sign in again; they stay inactive with no roles until someone edits them. Deploy the function with JWT verification off:
+
+```
+supabase functions deploy remove-user --no-verify-jwt --project-ref <project ref>
+```
+
 ## First administrator
 
 Nobody becomes an administrator automatically. After the first person's account exists, run this once in the SQL editor, with their email:
