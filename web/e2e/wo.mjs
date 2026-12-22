@@ -319,6 +319,45 @@ await np.screenshot({ path: out("w15-approved-in") });
 await nc.close();
 step("admin approved them and they are in");
 
+// Removing people. The PM of an open job can't be removed until the job has another PM.
+await page.click("tr:has-text('pm@example.test') button:has-text('Edit')");
+await page.click(".modal button:has-text('Remove user')");
+await field(page.locator(".modal"), "Reason").locator("input").fill("Testing");
+await page.click(".modal button:has-text('Remove user')");
+await page.waitForSelector(".modal .err:has-text('project manager on 24-117')");
+await page.click(".modal button:has-text('Cancel')");
+await page.waitForSelector(".modal button:has-text('Save user')");
+await page.click(".modal button:has-text('Cancel')");
+await page.waitForSelector(".modal", { state: "detached" });
+must(sql("select count(*) from profiles where removed_at is not null") === "0", "the PM was removed");
+// Nia leaves: removed, can't sign in, kept off the list, then restored.
+await page.click("tr:has-text('nia.kealoha@example.test') button:has-text('Edit')");
+await page.click(".modal button:has-text('Remove user')");
+await field(page.locator(".modal"), "Reason").locator("input").fill("Left the company");
+await page.screenshot({ path: out("w16-remove-user") });
+await page.click(".modal button:has-text('Remove user')");
+await page.waitForSelector(".modal", { state: "detached" });
+must(await page.locator(".card:not(:has(.toolbar)) tr:has-text('nia.kealoha'), .toolbar ~ .tw tr:has-text('nia.kealoha')").count() === 0, "removed user still listed");
+must(sql("select count(*) from user_roles ur join profiles p on p.id = ur.user_id where p.email = 'nia.kealoha@example.test'") === "0", "roles kept");
+must(sql("select count(*) from auth.users where email = 'nia.kealoha@example.test' and banned_until > now()") === "1", "sign-in not blocked");
+const rc = await browser.newContext({ viewport: { width: 1280, height: 860 } }); const rp = await rc.newPage();
+await rp.goto(BASE + "/"); await rp.waitForSelector("#em");
+await rp.fill("#em", "nia.kealoha@example.test"); await rp.fill("#pw", PW); await rp.click("button:has-text('Sign in')");
+await rp.waitForSelector(".err");
+must(!(await rp.locator(".side").count()), "a removed user signed in");
+await page.click(".seg button:has-text('Removed')");
+await page.waitForSelector("tr:has-text('nia.kealoha@example.test'):has-text('Left the company')");
+await page.screenshot({ path: out("w17-removed-list") });
+step("removing: the PM refused, a user removed and blocked from signing in");
+await page.click("tr:has-text('nia.kealoha@example.test') button:has-text('Restore')");
+await page.click(".modal button:has-text('Restore')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector("tr:has-text('nia.kealoha@example.test') .b:has-text('Inactive')");
+await rp.click("button:has-text('Sign in')");
+await rp.waitForSelector("h1:has-text('Waiting for approval')");
+await rc.close();
+step("restored: they can sign in again and wait for access");
+
 console.log("ERRORS wo", errors.length ? errors : "none");
 if (errors.length) process.exitCode = 1;
 await browser.close();

@@ -10,7 +10,8 @@ export type PoSummary = {
   invoiced_amount: number; on_hold_amount: number; paid_amount: number;
 };
 export type Profile = { id: string; email: string; full_name: string; is_active: boolean; job_title: string | null;
-  employee_code: string | null; phone: string | null; department_id: string | null; created_at: string };
+  employee_code: string | null; phone: string | null; department_id: string | null; created_at: string;
+  removed_at?: string | null; remove_reason?: string | null };
 export type Project = { id: string; job_number: string; name: string; client_name: string | null; location: string | null;
   status: string; contract_value: number; project_manager_id: string | null; start_date: string | null; end_date: string | null };
 export type ProjectSummary = Project & { po_count: number; committed_amount: number; pending_amount: number;
