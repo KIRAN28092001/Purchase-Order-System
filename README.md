@@ -13,7 +13,7 @@ Procurement and purchase order management for MC Aquatic Construction. It runs o
 - Payments: one payment to a vendor covers several approved invoices, releases retainage and uses open credit notes. Paid status comes from the payments. The person who recorded an invoice can't pay it.
 - Reconciliation: each PO is checked for goods billed but not received, billing past the order or the PO total, and payments past what was billed. Each problem stays open until someone in accounting accepts it with a reason or the records catch up, and a PO can't be closed while one is open. A ledger check per vendor confirms invoiced less paid matches what is open on each document.
 - Documents: quotes, delivery slips, invoice scans, proof of payment, W-9s and insurance certificates attached to the record they belong to, in a private bucket. Only PDF, PNG, JPEG and WebP files, checked by their content. A PDF of each approved PO revision is made on the server and stored when the PO is issued or first opened. Nothing stored is ever changed or deleted.
-- Next: reporting.
+- Reports: projects, vendors, cost codes, a PO register, payables aging, payments and a month-by-month view of committed, received, invoiced and paid. Each covers only projects where you can see the money, links to the POs and vendors behind it, and adds up to the same figures as the rest of the app. CSV export is for roles with report export rights and is written to the audit log.
 
 ## Contents
 

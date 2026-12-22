@@ -297,6 +297,29 @@ await page.waitForSelector(".list li:has-text('slip.pdf'):has-text('Delivery sli
 await page.screenshot({ path: out("06n-documents"), fullPage: true });
 step("PO PDF stored, delivery slip attached, fake PDF refused");
 
+// Reports: the same figures as the PO, a CSV export, and the monthly chart
+await page.click("a[href='/reports']"); await page.waitForSelector("table.rpt");
+const projRow = page.locator("table.rpt tbody tr", { hasText: "24-117" });
+const repPaid = await projRow.locator("td[data-l='Paid']").innerText();
+if (repPaid !== "$7,031.93") throw new Error("projects report paid " + repPaid);
+await page.screenshot({ path: out("06o-report-projects"), fullPage: true });
+const [dl] = await Promise.all([page.waitForEvent("download"), page.click("button:has-text('Export CSV')")]);
+const csv = fs.readFileSync(await dl.path(), "utf8");
+if (!csv.includes('"24-117"') || !csv.includes("7031.93")) throw new Error("CSV export is missing the project");
+console.log("CSV", dl.suggestedFilename(), csv.split("\r\n").length - 1, "rows");
+await page.click(".tabs a:has-text('PO register')"); await page.waitForSelector(`table.rpt a:has-text("${poNo}")`);
+await page.click(".tabs a:has-text('Payables aging')"); await page.waitForSelector("text=Owed on invoices");
+await page.screenshot({ path: out("06p-report-aging"), fullPage: true });
+await page.click(".tabs a:has-text('Monthly')"); await page.waitForSelector(".lc-plot svg polyline");
+const box = await page.locator(".lc-plot").boundingBox();
+await page.mouse.move(box.x + box.width - 30, box.y + 100); await page.waitForSelector(".lc-tip");
+const tip = await page.locator(".lc-tip").innerText();
+if (!tip.includes("$7,031.93")) throw new Error("monthly tooltip " + tip);
+await page.screenshot({ path: out("06q-report-monthly"), fullPage: true });
+await page.click(".tabs a:has-text('Cost codes')"); await page.waitForSelector("table.rpt th:has-text('On projects with no budget')");
+await page.screenshot({ path: out("06r-report-costcodes"), fullPage: true });
+step("reports match the PO, CSV exported, monthly chart drawn");
+
 // PM starts a revision that raises the amount
 await login("pm@example.test");
 await page.click("a[href='/purchase-orders']");
@@ -396,6 +419,9 @@ await page.goto(BASE + "/reconciliation"); await page.waitForSelector("text=Read
 await page.click("button[role='tab']:has-text('Purchase orders')");
 await page.screenshot({ path: out("17-mobile-reconciliation"), fullPage: true });
 console.log("mobile reconciliation overflow px", await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth));
+await page.goto(BASE + "/reports?r=monthly"); await page.waitForSelector(".lc-plot svg");
+await page.screenshot({ path: out("18-mobile-reports"), fullPage: true });
+console.log("mobile reports overflow px", await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth));
 const overflow2 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 console.log("mobile project overflow px", overflow2);
 

@@ -18,6 +18,7 @@ import { ReceivingPage } from "./pages/Receiving";
 import { InvoicesPage } from "./pages/Invoices";
 import { PaymentsPage } from "./pages/Payments";
 import { ReconciliationPage } from "./pages/Reconciliation";
+import { ReportsPage } from "./pages/Reports";
 
 function Gate({ children }: { children: ReactNode }) {
   const { session, access, loading, recovering } = useAuth();
@@ -47,6 +48,7 @@ function App() {
             <Route path="/invoices" element={<InvoicesPage />} />
             <Route path="/payments" element={<PaymentsPage />} />
             <Route path="/reconciliation" element={<ReconciliationPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
             <Route path="/vendors" element={<VendorsPage />} />
             <Route path="/vendors/:id" element={<VendorPage />} />
             <Route path="/settings" element={<SettingsPage />} />
