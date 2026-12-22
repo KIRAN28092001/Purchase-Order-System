@@ -6,7 +6,7 @@ import { errText, supabase } from "../lib/supabase";
 
 // Every screen before the workspace shares the stage: the three-stage procurement film and a
 // short statement on the left, the panel on the right.
-function AuthCard({ title, lead, children }: { title: string; lead?: string; children: React.ReactNode }) {
+export function AuthCard({ title, lead, children }: { title: string; lead?: string; children: React.ReactNode }) {
   return (
     <div className="stage">
       <aside className="stage-copy" aria-label="About MCA Procurement">

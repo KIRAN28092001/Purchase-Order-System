@@ -63,6 +63,25 @@ select vault.create_secret('<the same random value>', 'send_emails_secret');
 
 Until `SMTP_PASS` is saved the function sends nothing and emails stay queued. Copies older than 2 days are dropped rather than sent late. Each copy is tried 3 times. Up to `email_batch_size` (20) go out per run. A regular Gmail account can send about 500 emails a day. Administrators see what was sent and the last error at the bottom of Notifications, Settings. To stop all notification emails, set `email_notifications_enabled` to `false`.
 
+### Claude connector
+
+`supabase/functions/mcp` lets people work in the app from Claude. It is a remote MCP server: each person adds it in Claude as a custom connector and signs in with their own MCA Procurement account. Claude then acts as that person, through the same database functions and views as the web app, so roles, approval limits, budgets and separation of duties apply as they do on screen. The function never uses the service key.
+
+Deploy it with JWT verification off. It checks the token itself, so it can answer a missing or expired token with the 401 challenge MCP clients expect:
+
+```
+supabase functions deploy mcp --no-verify-jwt --project-ref <project ref>
+```
+
+Sign-in uses the Supabase Auth OAuth 2.1 server:
+
+1. Authentication, OAuth Server: enabled, with the authorization path `/oauth/consent`. That is the app's consent page (`web/src/pages/Consent.tsx`). Leave dynamic client registration off.
+2. Authentication, OAuth Apps: one public client named Claude, with the redirect URIs `https://claude.ai/api/mcp/auth_callback` and `https://claude.com/api/mcp/auth_callback`. A public client has no secret. It uses PKCE.
+
+To connect, in Claude: Settings, Connectors, Add custom connector. Name it MCA Procurement, give the URL `https://<project ref>.supabase.co/functions/v1/mcp`, and under Advanced settings give the Claude client's ID. Claude opens the app's sign-in and consent page; after Allow, the connector is ready. Each person can disconnect from Claude's settings. Removing the client under OAuth Apps cuts everyone off.
+
+The tools: `whoami`, `list_projects`, `project_budget`, `search_purchase_orders`, `get_purchase_order`, `my_approvals`, `decide_purchase_order`, `create_purchase_order`, `submit_purchase_order`, `issue_purchase_order`, `receive_goods`, `list_invoices`, `decide_invoice`, `list_vendors`, `run_report` and `list_notifications`. There is no tool for payments, voids, vendor or user administration; those stay in the web app.
+
 ## Security settings to change in the Supabase dashboard
 
 1. Authentication, Sign In / Providers: turn off "Allow new users to sign up". Add people under Authentication, Users, Add user (or invite them).
@@ -107,3 +126,5 @@ PGHOST=<socket dir> PGPORT=<port> supabase/tests/run_local.sh
 ```
 
 This rebuilds a throwaway local database with a small stand-in for Supabase Auth, applies every migration and runs the lifecycle tests and the 40-connection PO numbering test. Never run `supabase/tests/supabase_stub.sql` against a Supabase project.
+
+`web/e2e/run.sh` runs the browser walkthrough (`flow.mjs`) and then the connector test (`mcp.mjs`), which drives every connector tool as different seeded users against the same local database.

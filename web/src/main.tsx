@@ -33,6 +33,7 @@ const loaders = {
   reconciliation: () => import("./pages/Reconciliation"),
   reports: () => import("./pages/Reports"),
   notifications: () => import("./pages/Notifications"),
+  consent: () => import("./pages/Consent"),
 };
 function page<M, K extends keyof M>(load: () => Promise<M>, name: K) {
   return lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType })));
@@ -52,6 +53,7 @@ const PaymentsPage = page(loaders.payments, "PaymentsPage");
 const ReconciliationPage = page(loaders.reconciliation, "ReconciliationPage");
 const ReportsPage = page(loaders.reports, "ReportsPage");
 const NotificationsPage = page(loaders.notifications, "NotificationsPage");
+const ConsentPage = page(loaders.consent, "ConsentPage");
 
 function Prefetch() {
   useEffect(() => {
@@ -98,6 +100,7 @@ function App() {
             <Route path="/vendors" element={<VendorsPage />} />
             <Route path="/vendors/:id" element={<VendorPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/oauth/consent" element={<ConsentPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </Suspense>
