@@ -11,7 +11,7 @@ function AuthCard({ title, lead, children }: { title: string; lead?: string; chi
     <div className="stage">
       <aside className="stage-copy" aria-label="About MCA Procurement">
         <div className="eyebrow">MC Aquatic Construction</div>
-        <p className="stage-title">From approved PO to materials on site.</p>
+        <p className="stage-title">From approved PO to <em>materials</em> on site.</p>
         <LoginFilm />
         <p>Procurement and cost control for every MCA job, from the first PO to the last payment.</p>
       </aside>

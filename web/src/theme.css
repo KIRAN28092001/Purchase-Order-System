@@ -22,8 +22,9 @@
   --shadow-lg:0 24px 60px -18px rgba(15,13,11,.35), 0 4px 14px rgba(15,13,11,.08);
   --r:14px; --r-sm:9px;
 
-  --font:"Geist Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono:"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font:"Schibsted Grotesk Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --serif:"Fraunces Variable", Georgia, "Times New Roman", serif;
+  --mono:"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* motion tokens: durations */
   --d-hover:180ms; --d-focus:220ms; --d-menu:220ms; --d-modal:340ms; --d-tab:320ms;
@@ -36,8 +37,8 @@
   --stagger:45ms;
 }
 
-body{font-family:var(--font);font-size:13.5px;letter-spacing:-.003em;background:var(--bg);font-feature-settings:"ss01","cv11"}
-.num,.v,.r{font-variant-numeric:tabular-nums;font-feature-settings:"tnum","ss01"}
+body{font-family:var(--font);font-size:14px;line-height:1.55;letter-spacing:0;background:var(--bg);font-optical-sizing:auto}
+.num,.v,.r{font-variant-numeric:tabular-nums}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
 ::selection{background:rgba(180,83,9,.18)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -208,45 +209,52 @@ table.t{font-size:13px}
 .top{view-transition-name:frame-top}
 .mbar{view-transition-name:frame-mbar}
 :root[data-hero] .ph{view-transition-name:hero}
+/* The first block under the header overlaps the header's lower edge. It gets its own layer
+   (painted above the header's) and moves with the page, so the header never covers it mid-transition. */
+.ph + *{view-transition-name:page-lead}
 ::view-transition-group(*){animation-duration:var(--d-page);animation-timing-function:var(--e-out)}
 ::view-transition-group(frame-side),::view-transition-group(frame-top),::view-transition-group(frame-mbar){animation:none}
 ::view-transition-old(frame-side),::view-transition-old(frame-top),::view-transition-old(frame-mbar){animation:none;opacity:0}
 ::view-transition-new(frame-side),::view-transition-new(frame-top),::view-transition-new(frame-mbar){animation:none}
 ::view-transition-group(nav-ind){animation-duration:var(--d-shared);animation-timing-function:var(--e-move)}
-::view-transition-old(root){animation:var(--d-page) var(--e-in) both vt-old}
-::view-transition-new(root){animation:var(--d-page) var(--e-out) both vt-new}
+::view-transition-old(root),::view-transition-old(page-lead){animation:var(--d-page) var(--e-in) both vt-old}
+::view-transition-new(root),::view-transition-new(page-lead){animation:var(--d-page) var(--e-out) both vt-new}
 ::view-transition-old(page-head){animation:calc(var(--d-page) * .5) var(--e-in) both head-out}
 ::view-transition-new(page-head){animation:var(--d-page) var(--e-out) calc(var(--d-page) * .18) both head-in}
 ::view-transition-image-pair(page-head),::view-transition-image-pair(hero){overflow:hidden}
 ::view-transition-old(page-head),::view-transition-new(page-head){height:100%;object-fit:none;object-position:left bottom}
 
 /* deeper: the next screen comes toward you; the current one recedes */
-:root[data-vt=deeper]::view-transition-old(root){animation-name:recede}
-:root[data-vt=deeper]::view-transition-new(root){animation-name:approach}
+:root[data-vt=deeper]::view-transition-old(root),:root[data-vt=deeper]::view-transition-old(page-lead){animation-name:recede}
+:root[data-vt=deeper]::view-transition-new(root),:root[data-vt=deeper]::view-transition-new(page-lead){animation-name:approach}
 /* back out: the reverse */
-:root[data-vt=back]::view-transition-old(root){animation-name:withdraw}
-:root[data-vt=back]::view-transition-new(root){animation-name:return}
+:root[data-vt=back]::view-transition-old(root),:root[data-vt=back]::view-transition-old(page-lead){animation-name:withdraw}
+:root[data-vt=back]::view-transition-new(root),:root[data-vt=back]::view-transition-new(page-lead){animation-name:return}
 /* sideways between sections */
-:root[data-vt=right]::view-transition-old(root){animation-name:out-left}
-:root[data-vt=right]::view-transition-new(root){animation-name:in-right}
-:root[data-vt=left]::view-transition-old(root){animation-name:out-right}
-:root[data-vt=left]::view-transition-new(root){animation-name:in-left}
+:root[data-vt=right]::view-transition-old(root),:root[data-vt=right]::view-transition-old(page-lead){animation-name:out-left}
+:root[data-vt=right]::view-transition-new(root),:root[data-vt=right]::view-transition-new(page-lead){animation-name:in-right}
+:root[data-vt=left]::view-transition-old(root),:root[data-vt=left]::view-transition-old(page-lead){animation-name:out-right}
+:root[data-vt=left]::view-transition-new(root),:root[data-vt=left]::view-transition-new(page-lead){animation-name:in-left}
 /* tabs on one screen: the header holds still, only the content changes */
 :root[data-vt=tab]::view-transition-group(page-head){animation:none}
 :root[data-vt=tab]::view-transition-old(page-head){animation:none;opacity:0}
 :root[data-vt=tab]::view-transition-new(page-head){animation:none}
 :root[data-vt=tab]::view-transition-old(root){animation:160ms var(--e-in) both vt-old}
 :root[data-vt=tab]::view-transition-new(root){animation:var(--d-tab) var(--e-out) both tab-in}
+/* on a tab change the tab bar (or whatever sits under the header) holds still, like the header */
+:root[data-vt=tab]::view-transition-group(page-lead){animation:none}
+:root[data-vt=tab]::view-transition-old(page-lead){animation:none;opacity:0}
+:root[data-vt=tab]::view-transition-new(page-lead){animation:none}
 
 /* entering a project, PO or vendor: the row pressed grows into the new header */
 ::view-transition-group(hero){animation-duration:var(--d-entry);animation-timing-function:var(--e-move);background:var(--ink-900);border-radius:12px;box-shadow:var(--shadow-lg)}
 ::view-transition-old(hero){animation:calc(var(--d-entry) * .35) var(--e-in) both fade-out;height:100%;object-fit:none;object-position:left center}
 ::view-transition-new(hero){animation:calc(var(--d-entry) * .6) var(--e-out) calc(var(--d-entry) * .32) both fade-in;height:100%;object-fit:none;object-position:left bottom}
-:root[data-hero]::view-transition-new(root){animation:var(--d-entry) var(--e-out) both approach-late}
+:root[data-hero]::view-transition-new(root),:root[data-hero]::view-transition-new(page-lead){animation:var(--d-entry) var(--e-out) both approach-late}
 
 /* signing in: the stage falls away and the workspace comes forward */
-:root[data-vt=enter]::view-transition-old(root){animation:var(--d-cinema) var(--e-in) both fly-through}
-:root[data-vt=enter]::view-transition-new(root){animation:var(--d-cinema) var(--e-out) calc(var(--d-cinema) * .25) both arrive}
+:root[data-vt=enter]::view-transition-old(root),:root[data-vt=enter]::view-transition-old(page-lead){animation:var(--d-cinema) var(--e-in) both fly-through}
+:root[data-vt=enter]::view-transition-new(root),:root[data-vt=enter]::view-transition-new(page-lead){animation:var(--d-cinema) var(--e-out) calc(var(--d-cinema) * .25) both arrive}
 :root[data-vt=enter]::view-transition-new(frame-side){animation:var(--d-cinema) var(--e-out) calc(var(--d-cinema) * .3) both side-in}
 :root[data-vt=enter]::view-transition-new(frame-top){animation:var(--d-cinema) var(--e-out) calc(var(--d-cinema) * .35) both top-in}
 
@@ -507,3 +515,42 @@ p a:not(.btn),.callout a:not(.btn),.muted a:not(.btn),.faint a:not(.btn){text-de
 .tw[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
 h2.mh{margin:0;font-size:inherit;font-weight:inherit;letter-spacing:inherit}
 .lifecycle[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- type: warm editorial ----------
+   Fraunces for display (its optical size, softness and "wonky" axes give it a hand-set feel),
+   Schibsted Grotesk for reading and UI (a newspaper grotesk with real tabular figures),
+   IBM Plex Mono for PO numbers and labels. Hierarchy comes from weight and face, not just size:
+   large type is tracked tight, small caps-style labels are tracked open, body copy breathes. */
+p,.lead,.muted,.callout{line-height:1.6}
+.t td{line-height:1.4}
+
+/* display: page titles, sign-in, dialog titles */
+.ph h1,.panel h1,.stage-copy .stage-title,.modal .mh,.phead h1{font-family:var(--serif);font-optical-sizing:auto;font-variation-settings:"SOFT" 40,"WONK" 0}
+.ph h1{font-size:36px;font-weight:520;letter-spacing:-.026em;line-height:1.04;margin:0 0 10px}
+.ph h1.num{font-family:var(--mono);font-weight:500;font-size:30px;letter-spacing:-.03em;font-variation-settings:normal}
+.ph p{font-size:14.5px}
+.stage-copy .stage-title{font-size:clamp(30px,3.3vw,50px);font-weight:440;letter-spacing:-.032em;line-height:.98;margin:12px 0 22px;font-variation-settings:"SOFT" 60,"WONK" 1}
+.stage-copy .stage-title em{font-style:italic;font-weight:380;letter-spacing:-.02em;color:#87390a}
+.panel h1{font-size:30px;font-weight:500;letter-spacing:-.024em;line-height:1.05;margin:0 0 8px}
+.modal .mh{font-size:21px;font-weight:520;letter-spacing:-.018em;line-height:1.15}
+
+/* section heads stay in the grotesk, set heavier rather than bigger */
+.card-h h2{font-size:14px;font-weight:680;letter-spacing:-.006em}
+.side .brand b,.panel .brand b{font-weight:680;letter-spacing:-.012em}
+
+/* figures: heavy, tight, tabular */
+.kpi .v{font-weight:640;letter-spacing:-.03em}
+.grid.g4 > .kpi:first-child .v{font-weight:700}
+.strip .v{font-weight:620;letter-spacing:-.022em}
+
+/* labels: small, open, quiet */
+.t th{font-size:10.5px;font-weight:620;letter-spacing:.075em}
+.kpi .l,.strip .l{letter-spacing:.07em}
+.stage-copy .eyebrow,.ph .eyebrow,.side-foot{font-family:var(--mono);font-weight:500;letter-spacing:.14em}
+.btn{font-weight:600;letter-spacing:-.004em}
+.nav a{font-weight:500}
+.nav a.on{font-weight:620}
+
+@media (max-width:900px){.stage-copy .stage-title{font-size:28px;margin:8px 0 14px}}
+@media (max-width:760px){.ph h1{font-size:27px}.ph h1.num{font-size:23px}}
+.panel-foot a{white-space:nowrap}
