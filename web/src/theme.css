@@ -12,7 +12,7 @@
 
   /* sheet: where the work happens */
   --bg:#f1f3f6; --card:#fff; --sheet-2:#f7f8fa;
-  --text:#0d1524; --text-2:#525e72; --text-3:#697588;
+  --text:#0d1524; --text-2:#525e72; --text-3:#626e82;
   --border:#e2e6ec; --border-strong:#cdd3dc; --row-hover:#f5f8ff;
   --accent:#1d5fe0; --accent-hover:#174fc2; --accent-weak:#eaf1fe;
   --navy-900:var(--ink-900); --navy-800:var(--ink-800); --navy-700:var(--ink-700); --navy-line:var(--ink-line);

@@ -35,7 +35,7 @@ I reviewed every route (dashboard, projects, project workspace, PO list, PO deta
 | `--signal` | `#5b9bff` | Blue light on ink: active nav, focus on dark |
 | `--brass` | `#c9a462` | Metallic detail, used sparingly: logo rule, band rule, approval count |
 | `--bg` / `--card` | `#f1f3f6` / `#fff` | Sheet and panels |
-| `--text` / `-2` / `-3` | `#0d1524` / `#525e72` / `#697588` | Text on sheets |
+| `--text` / `-2` / `-3` | `#0d1524` / `#525e72` / `#626e82` | Text on sheets |
 | `--accent` | `#1d5fe0` | Primary actions, links, chart series 1 |
 | Status | green `#127a47`, amber `#9a5a00`, red `#b42318` | Always with a label, never color alone |
 
