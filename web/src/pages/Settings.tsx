@@ -309,14 +309,14 @@ function CostCodes() {
 // ---------------- company details for the PO PDF ----------------
 function Company() {
   const toast = useToast();
-  const [f, setF] = useState<{ name: string; address: string; phone: string; email: string; terms: string } | null>(null);
+  const [f, setF] = useState<{ name: string; address: string; phone: string; email: string; terms: string; woTerms: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const { error, loading, reload } = useLoad(async () => {
-    const rows = await q<{ key: string; value: unknown }[]>(db.from("app_settings").select("key,value").in("key", ["company", "po_terms"]));
+    const rows = await q<{ key: string; value: unknown }[]>(db.from("app_settings").select("key,value").in("key", ["company", "po_terms", "work_order_terms"]));
     const c = (rows.find((r) => r.key === "company")?.value || {}) as Record<string, string>;
     setF({ name: c.name || "", address: c.address || "", phone: c.phone || "", email: c.email || "",
-      terms: String(rows.find((r) => r.key === "po_terms")?.value ?? "") });
+      terms: String(rows.find((r) => r.key === "po_terms")?.value ?? ""), woTerms: String(rows.find((r) => r.key === "work_order_terms")?.value ?? "") });
     return true;
   }, []);
   if (loading && !f) return <Loading />;
@@ -325,12 +325,13 @@ function Company() {
     setBusy(true); setErr("");
     try {
       await rpc("save_company_settings", { p_company: { name: f.name, address: f.address, phone: f.phone, email: f.email }, p_terms: f.terms });
+      await rpc("save_work_order_terms", { p_terms: f.woTerms });
       toast("Company details saved");
     } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
   };
   return (
     <div className="card">
-      <div className="card-h"><h2>Company details on PO PDFs</h2></div>
+      <div className="card-h"><h2>Company details on PO and work order PDFs</h2></div>
       <div className="card-b">
         <p className="faint" style={{ marginTop: 0, fontSize: 12.5 }}>Printed at the top of every PO PDF. A PDF already stored for a revision keeps what it was made with.</p>
         <div className="fg" style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}>
@@ -340,6 +341,8 @@ function Company() {
           <Field label="Email"><input className="inp" type="email" maxLength={200} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
           <Field label="Terms and conditions" className="span2"><textarea className="inp" rows={8} maxLength={20000} value={f.terms}
             onChange={(e) => setF({ ...f, terms: e.target.value })} placeholder="Printed at the end of every PO PDF" /></Field>
+          <Field label="Work order terms and conditions" className="span2" hint="Shown to the subcontractor on the signing page and printed on the signed work order. A work order already sent keeps the terms it was sent with.">
+            <textarea className="inp" rows={8} maxLength={20000} value={f.woTerms} onChange={(e) => setF({ ...f, woTerms: e.target.value })} /></Field>
         </div>
         {err && <div className="err" role="alert" style={{ marginTop: 12 }}>{err}</div>}
         <div style={{ marginTop: 14, display: "flex", justifyContent: "flex-end" }}>

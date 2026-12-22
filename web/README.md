@@ -23,7 +23,7 @@ React and TypeScript, built with Vite. It talks to the procurement Supabase proj
 
 ## Where it's hosted
 
-https://kiran28092001.github.io/Purchase-Order-System/ serves the `gh-pages` branch, which holds only the built site. To update it, build with `BASE_PATH=/Purchase-Order-System/`, copy `index.html` to `404.html`, add an empty `.nojekyll`, and replace the branch contents with `dist`. Supabase's auth site URL and redirect list point at that address, and open sign-ups are off.
+https://kiran28092001.github.io/Purchase-Order-System/ serves the `gh-pages` branch, which holds only the built site. To update it, build with `BASE_PATH=/Purchase-Order-System/`, copy `index.html` to `404.html` and to `sign/index.html`, add an empty `.nojekyll`, and replace the branch contents with `dist`. The `sign/index.html` copy lets the subcontractor signing link load with a normal 200 response instead of through the 404 page, which some mail scanners treat as a broken link. Supabase's auth site URL and redirect list point at that address, and open sign-ups are off.
 
 ## What's in it
 
@@ -33,6 +33,8 @@ https://kiran28092001.github.io/Purchase-Order-System/ serves the `gh-pages` bra
 | Dashboard | Committed, pending approval, open POs and drafts across the projects you can see; your approval queue; recent POs |
 | Projects | List, create and edit (project.manage), members, PO log and committed against contract. Budget by cost code: draft, lock, request and approve adjustments |
 | Purchase orders | Filterable list, create and edit drafts with a live total, detail with revisions, approval steps, history, print |
+| Work orders | Per-job work orders for subcontractors (`WO-<job>-<seq>`): list, create and edit drafts, a check that the subcontractor's W-9, insurance and license are on file and current, sending for signature, recall, void and complete. Sent and signed work orders count against the budget |
+| Signing page | `/sign#<token>`, public, no sign-in. The subcontractor reviews the work order, signs (typed name and drawn signature) or declines, and downloads the signed PDF |
 | Approvals | POs whose current level you can decide. On a PO, a budget check shows what it does to each cost code's budget (a warning, never a block) |
 | Receiving | POs waiting for delivery and recent receipts. On a PO: receive goods by line (partial is fine), record returns with a reason, void a receipt entered in error |
 | Invoices | Invoices on hold, approved for payment, past due and retainage held. On a PO: record an invoice or credit note (prefilled from what was received), see why one is on hold, release, reject or void it |

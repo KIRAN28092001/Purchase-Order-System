@@ -560,3 +560,28 @@ p,.lead,.muted,.callout{line-height:1.6}
 @media (max-width:900px){.stage-copy .stage-title{font-size:28px;margin:8px 0 14px}}
 @media (max-width:760px){.ph h1{font-size:27px}.ph h1.num{font-size:23px}}
 .panel-foot a{white-space:nowrap}
+
+/* ---------- the subcontractor's signing page (public, no sign-in) ---------- */
+.signwrap{min-height:100vh;background:var(--bg)}
+.signbar{display:flex;align-items:center;gap:12px;padding:14px max(20px,calc((100vw - 900px)/2));border-bottom:1px solid var(--border);background:var(--card)}
+.signbar .logo{width:34px;height:34px;flex:none}
+.signbar .faint{margin-left:auto;font-size:12.5px}
+.signmain{max-width:900px;margin:0 auto;padding:24px 20px 64px}
+.signh{font-family:var(--font-display,inherit);font-size:28px;font-weight:600;margin:2px 0 6px;letter-spacing:-.01em}
+.signh2{font-size:15px;font-weight:600;margin:22px 0 8px}
+.signtop{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.signco{text-align:right;font-size:12.5px;color:var(--text-2);line-height:1.5}
+.signco b{color:var(--text);font-size:14px}
+.signdoc .g-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 28px}
+.signterms{white-space:pre-line;font-size:12.5px;line-height:1.55;color:var(--text-2);max-height:320px;overflow:auto;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--sheet-2)}
+.signform{margin-top:16px}
+.signform .lbl{display:block;font-size:12.5px;font-weight:500;margin-bottom:5px}
+.signform .hint{font-size:12px;color:var(--text-3);margin-top:4px}
+.sigpad{display:block;width:100%;aspect-ratio:1040/300;border:1px dashed var(--border-2,var(--border));border-radius:8px;background:#fff;touch-action:none;cursor:crosshair}
+.sigpad:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.signacts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+@media (max-width:640px){
+  .signdoc .g-2{grid-template-columns:1fr}
+  .signco{text-align:left}
+  .signbar .faint{display:none}
+}

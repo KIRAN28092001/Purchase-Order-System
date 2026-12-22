@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { handle } from "../../supabase/functions/documents/core.js";
 import { handle as sendEmails } from "../../supabase/functions/send-emails/core.js";
 import { handle as mcp } from "../../supabase/functions/mcp/core.js";
+import { handle as woSign } from "../../supabase/functions/work-order-sign/core.js";
 
 const pdfLib = createRequire(import.meta.url)("pdf-lib");
 
@@ -118,6 +119,14 @@ http.createServer(async (req, res) => {
     res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
   }
   if (url.pathname === "/__test/outbox") return json(res, 200, OUTBOX);
+  if (url.pathname === "/functions/v1/work-order-sign") {
+    // The subcontractor's signing page calls this with no account. The address it records
+    // comes from x-forwarded-for, which Supabase sets; here it's the test's own.
+    const body = req.method === "POST" ? await readBuf(req) : undefined;
+    const headers = new Headers(req.headers); headers.set("x-forwarded-for", "203.0.113.7");
+    const r = await woSign(new Request(ENV.url + url.pathname, { method: req.method, headers, body }), { url: ENV.url, serviceKey: ENV.serviceKey }, pdfLib);
+    res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
+  }
   if (url.pathname === "/functions/v1/documents") {
     const body = req.method === "POST" ? await readBuf(req) : undefined;
     const r = await handle(new Request(ENV.url + url.pathname, { method: req.method, headers: req.headers, body }), ENV, pdfLib);

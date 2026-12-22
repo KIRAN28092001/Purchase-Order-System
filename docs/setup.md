@@ -23,6 +23,8 @@ The procurement database runs in its own Supabase project, separate from the MCA
 | `20261230000200_notification_email` | The email queue (`claim_notification_emails`, `finish_notification_emails` for the Edge Function only), email on or off per kind (`set_notification_email`), `notification_email_status` for administrators, and a pg_cron job that calls the `send-emails` function every 5 minutes |
 | `20261230000300_pg_net_schema` | Moves the pg_net extension from `public` to `extensions` where it was installed in `public` |
 | `20261231000100_hardening` | 2,000-character limit on PO void and close reasons, and roles, permissions and departments readable by active users only |
+| `20270101000100_work_order_types` | Adds the `work_order_pdf` document kind. Applied on its own, before the next file, because Postgres can't use a new enum value in the same transaction |
+| `20270101000200_work_orders` | Work orders: subcontractors on the vendor list, the W-9, insurance and license check, `WO-<job>-<seq>` numbering, the signing links, the outbound email queue for subcontractors, sent and signed work orders in the budget, and the daily document check |
 
 The web app is in `web/` (see `web/README.md`). See the roadmap in `phase-1-architecture-assessment.md`.
 
@@ -81,6 +83,20 @@ Sign-in uses the Supabase Auth OAuth 2.1 server:
 To connect, in Claude: Settings, Connectors, Add custom connector. Name it MCA Procurement, give the URL `https://<project ref>.supabase.co/functions/v1/mcp`, and under Advanced settings give the Claude client's ID. Claude opens the app's sign-in and consent page; after Allow, the connector is ready. Each person can disconnect from Claude's settings. Removing the client under OAuth Apps cuts everyone off.
 
 The tools: `whoami`, `list_projects`, `project_budget`, `search_purchase_orders`, `get_purchase_order`, `my_approvals`, `decide_purchase_order`, `create_purchase_order`, `submit_purchase_order`, `issue_purchase_order`, `receive_goods`, `list_invoices`, `decide_invoice`, `list_vendors`, `run_report` and `list_notifications`. There is no tool for payments, voids, vendor or user administration; those stay in the web app.
+
+### Work orders and signing
+
+A work order is for a subcontractor: a vendor marked as one on its vendor page (Subcontractor button, with a trade). Numbers are `WO-<job number>-<4-digit sequence>`, counted per job, and never reused. The permissions are `wo.create` (administrator, procurement manager, project manager, project coordinator) and `wo.send` (administrator, procurement manager, project manager). There is no approval step. A work order counts against the job budget from the moment it is sent until it is recalled or voided.
+
+Before a work order can be sent, the subcontractor needs three documents on its vendor page, none expired: a W-9, an insurance certificate with an expiry date and a license with an expiry date. If one is missing or expired, the send stops, nothing goes to the subcontractor, and the President, Vice President and the job's project manager get a notification and an email. People with those roles are found by role, so they must be active users with the `president` or `vice_president` role. Every day at 17:05 UTC, `run_work_order_compliance` checks subcontractors with sent or signed work orders and emails the same people once per change if a document has lapsed.
+
+Sending emails the signer a one-time link (`/sign#<token>`), good for `work_order_link_days` (30) days. Only a SHA-256 hash of the token is kept; the link itself is cleared from the email queue once the email is sent. The signing page is public and needs no account. It calls `supabase/functions/work-order-sign`, which uses the service key and only does four things: show the work order, sign, decline and download the signed PDF. Signing records the typed name, the drawn signature, the time, the IP address and the browser, stores a signed PDF with a signing record page under the work order's documents, emails the signer a copy, and notifies the sender and the project manager. Deploy it with JWT verification off:
+
+```
+supabase functions deploy work-order-sign --no-verify-jwt --project-ref <project ref>
+```
+
+Emails to subcontractors go through the same `send-emails` function and Gmail account as notification emails, so redeploy `send-emails` with this change too. The terms printed on work orders are under Settings, Company.
 
 ## Security settings to change in the Supabase dashboard
 

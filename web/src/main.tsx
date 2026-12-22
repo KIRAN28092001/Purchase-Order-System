@@ -1,6 +1,6 @@
 import { lazy, StrictMode, Suspense, useEffect, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { Navigate, Route, Routes, unstable_HistoryRouter as HistoryRouter } from "react-router-dom";
+import { Navigate, Route, Routes, unstable_HistoryRouter as HistoryRouter, useLocation } from "react-router-dom";
 import "@fontsource-variable/fraunces/full.css";
 import "@fontsource-variable/fraunces/full-italic.css";
 import "@fontsource-variable/schibsted-grotesk";
@@ -34,6 +34,7 @@ const loaders = {
   reports: () => import("./pages/Reports"),
   notifications: () => import("./pages/Notifications"),
   consent: () => import("./pages/Consent"),
+  workOrders: () => import("./pages/WorkOrders"),
 };
 function page<M, K extends keyof M>(load: () => Promise<M>, name: K) {
   return lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType })));
@@ -54,6 +55,11 @@ const ReconciliationPage = page(loaders.reconciliation, "ReconciliationPage");
 const ReportsPage = page(loaders.reports, "ReportsPage");
 const NotificationsPage = page(loaders.notifications, "NotificationsPage");
 const ConsentPage = page(loaders.consent, "ConsentPage");
+const WOListPage = page(loaders.workOrders, "WOListPage");
+const WOFormPage = page(loaders.workOrders, "WOFormPage");
+const WODetailPage = page(loaders.workOrders, "WODetailPage");
+// The subcontractor's signing page. Public: no account, so it stays outside the sign-in gate.
+const SignPage = page(() => import("./pages/Sign"), "SignPage");
 
 function Prefetch() {
   useEffect(() => {
@@ -75,7 +81,9 @@ function Gate({ children }: { children: ReactNode }) {
 }
 
 function App() {
+  const { pathname } = useLocation();
   if (!configured) return <NotConfigured />;
+  if (pathname.replace(/\/$/, "") === "/sign") return <Suspense fallback={<div className="center"><Loading /></div>}><SignPage /></Suspense>;
   return (
     <AuthProvider>
       <ToastProvider>
@@ -90,6 +98,10 @@ function App() {
             <Route path="/purchase-orders/new" element={<POFormPage />} />
             <Route path="/purchase-orders/:id" element={<PODetailPage />} />
             <Route path="/purchase-orders/:id/edit" element={<POFormPage />} />
+            <Route path="/work-orders" element={<WOListPage />} />
+            <Route path="/work-orders/new" element={<WOFormPage />} />
+            <Route path="/work-orders/:id" element={<WODetailPage />} />
+            <Route path="/work-orders/:id/edit" element={<WOFormPage />} />
             <Route path="/approvals" element={<ApprovalsPage />} />
             <Route path="/receiving" element={<ReceivingPage />} />
             <Route path="/invoices" element={<InvoicesPage />} />
