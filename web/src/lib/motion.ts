@@ -122,7 +122,7 @@ export const history = new Proxy(base, {
 
 // Signing in. The sign-in screen stays up ("held") from the moment the password is sent
 // until the user's access has loaded, so the workspace appears complete instead of flashing
-// the waiting screen. Then the orbit falls away and the workspace comes forward.
+// the waiting screen. Then the stage falls away and the workspace comes forward.
 let held = false;
 const holders = new Set<() => void>();
 export const holdLogin = (v: boolean) => { held = v; holders.forEach((f) => f()); };
