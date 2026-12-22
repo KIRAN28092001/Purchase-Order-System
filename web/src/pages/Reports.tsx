@@ -167,6 +167,7 @@ function Table({ rows, cols, empty }: { rows: Row[]; cols: Col[]; empty: string 
         })}</tr>))}</tbody>
       {hasTotal && <tfoot><tr>{shown.map((c, k) => <td key={c.k} data-l={c.l} className={c.total ? "r num" : undefined}>
         {k === 0 ? `Total (${rows.length})` : c.total ? (c.t === "int" ? rows.reduce((a, r) => a + Number(r[c.k] || 0), 0).toLocaleString("en-US")
+          : rows.every((r) => r[c.k] == null) ? <span className="faint">-</span>
           : fmtCents(rows.reduce((a, r) => a + centsOf(r[c.k] as number), 0n))) : ""}</td>)}</tr></tfoot>}
     </table></div>
   );
