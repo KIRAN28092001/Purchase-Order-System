@@ -1,3 +1,4 @@
+import { Figure } from "./Figure";
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { label, STATUS_COLOR } from "../lib/format";
 
@@ -54,7 +55,7 @@ export function Kpi({ l, v, s, color }: { l: string; v: string; s?: string; colo
   return (
     <div className="card kpi">
       <div className="l"><span className="tag" style={{ background: color }} />{l}</div>
-      <div className="v num">{v}</div>
+      <Figure v={v} className="v num" />
       {s && <div className="s">{s}</div>}
     </div>
   );

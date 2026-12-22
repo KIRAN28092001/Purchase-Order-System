@@ -1,7 +1,11 @@
-import { StrictMode, type ReactNode } from "react";
+import { StrictMode, useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, unstable_HistoryRouter as HistoryRouter } from "react-router-dom";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
 import "./styles.css";
+import "./theme.css";
+import { history, loginHeld } from "./lib/motion";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { configured } from "./lib/supabase";
 import { Loading, ToastProvider } from "./components/ui";
@@ -23,8 +27,9 @@ import { NotificationsPage } from "./pages/Notifications";
 
 function Gate({ children }: { children: ReactNode }) {
   const { session, access, loading, recovering } = useAuth();
+  const held = useSyncExternalStore(loginHeld.subscribe, loginHeld.get);
   if (loading) return <div className="center"><Loading /></div>;
-  if (!session) return <Login />;
+  if (!session || held) return <Login />;
   if (recovering) return <SetPassword />;
   if (!access?.is_active) return <Pending />;
   return <>{children}</>;
@@ -77,8 +82,8 @@ if (window.top !== window.self) {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+    <HistoryRouter history={history} basename={import.meta.env.BASE_URL.replace(/\/$/, "")} useTransitions={false}>
       <App />
-    </BrowserRouter>
+    </HistoryRouter>
   </StrictMode>,
 );

@@ -84,7 +84,7 @@ export function Dashboard() {
   return (
     <Shell crumbs={[["Dashboard"]]}>
       <div className="ph">
-        <div><h1>{first ? `Hi ${first}` : "Dashboard"}</h1><p>Commitments across the projects you can see. Invoices and payments come in a later phase.</p></div>
+        <div><h1>{first ? `Hi ${first}` : "Dashboard"}</h1><p>Commitments, approvals and recent purchase orders across the projects you can see.</p></div>
         {can("po.create") && <div className="acts"><Link to="/purchase-orders/new" className="btn pri"><Icon n="plus" />New PO</Link></div>}
       </div>
       {body}

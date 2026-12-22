@@ -77,8 +77,11 @@ export function Shell({ crumbs, children }: { crumbs: [string, string?][]; child
         <nav className="nav">
           {items.filter((i) => i[3]).map(([to, l, ic]) => (
             <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => (isActive ? "on" : "")} title={l}>
-              <Icon n={ic} /><span>{l}</span>
-              {to === "/approvals" && queue > 0 && <span className="cnt">{queue}</span>}
+              {({ isActive }) => <>
+                {isActive && <i className="ind" aria-hidden="true" />}
+                <Icon n={ic} /><span>{l}</span>
+                {to === "/approvals" && queue > 0 && <span className="cnt">{queue}</span>}
+              </>}
             </NavLink>
           ))}
         </nav>

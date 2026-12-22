@@ -9,6 +9,13 @@ const errors = [];
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Pacific/Honolulu" });
 const page = await ctx.newPage();
+// Screenshots wait for any screen transition to finish, so they show the settled screen.
+const rawShot = page.screenshot.bind(page);
+page.screenshot = async (o) => {
+  await page.waitForFunction(() => !document.documentElement.dataset.vt, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(800);
+  return rawShot(o);
+};
 page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
 page.on("console", (m) => { if (m.type() === "error") errors.push("console: " + m.text()); });
 
@@ -252,7 +259,7 @@ step("admin paid both invoices by check");
 // Reconciliation: the four figures for the PO and the vendor ledger check
 await page.click("a[href='/reconciliation']");
 await page.waitForSelector("h1:has-text('Reconciliation')");
-const openItems = await page.locator(".kpi").nth(0).locator(".v").innerText();
+const openItems = await page.locator(".kpi").nth(0).locator(".v .sr").innerText(); // the exact value; the visible figure rolls up to it
 console.log("open reconciliation items", openItems);
 await page.screenshot({ path: out("06j-reconciliation"), fullPage: true });
 await page.click("button[role='tab']:has-text('Purchase orders')");
@@ -313,6 +320,8 @@ await page.click(".tabs a:has-text('PO register')"); await page.waitForSelector(
 await page.click(".tabs a:has-text('Payables aging')"); await page.waitForSelector("text=Owed on invoices");
 await page.screenshot({ path: out("06p-report-aging"), fullPage: true });
 await page.click(".tabs a:has-text('Monthly')"); await page.waitForSelector(".lc-plot svg polyline");
+// Hover only once the tab change has finished animating; during a view transition the page underneath doesn't take the pointer.
+await page.waitForFunction(() => !document.documentElement.dataset.vt); await page.waitForTimeout(650);
 const box = await page.locator(".lc-plot").boundingBox();
 await page.mouse.move(box.x + box.width - 30, box.y + 100); await page.waitForSelector(".lc-tip");
 const tip = await page.locator(".lc-tip").innerText();
