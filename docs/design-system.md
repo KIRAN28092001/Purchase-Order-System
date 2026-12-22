@@ -27,7 +27,7 @@ I reviewed every route (dashboard, projects, project workspace, PO list, PO deta
 
 ## Color
 
-The palette is "warm workshop": a dark stone frame, warm paper sheets and an amber accent. It follows the sign-in loop's colors (paper `#efe6d8`, stone `#1c1917`, amber `#b45309`).
+The palette is "warm workshop": a dark stone frame, warm paper sheets and an amber accent. It came from the sign-in screen's colors: paper `#efe6d8`, stone `#1c1917` and amber `#b45309`.
 
 | Token | Value | Use |
 |---|---|---|
@@ -38,8 +38,8 @@ The palette is "warm workshop": a dark stone frame, warm paper sheets and an amb
 | `--brass` | `#d99b52` | Detail, used sparingly: logo rule, band rule, approval count |
 | `--bg` / `--card` | `#f3ece1` / `#fff` | Sheet and panels |
 | `--text` / `-2` / `-3` | `#1c1917` / `#57514a` / `#675d54` | Text on sheets |
-| `--accent` | `#a3480b` | Primary actions, links, chart series 1. Darker than the loop's amber so links pass 4.5:1 on the paper background |
-| `--info` / `--blue-bg` | `#1f4f7a` / `#e3ebf2` | Informational badges and callouts, in the loop's truck blue, so they don't read as warnings |
+| `--accent` | `#a3480b` | Primary actions, links, chart series 1. Darker than `#b45309` so links pass 4.5:1 on the paper background |
+| `--info` / `--blue-bg` | `#1f4f7a` / `#e3ebf2` | Informational badges and callouts, in a steel blue, so they don't read as warnings |
 | Status | green `#127a47`, ochre `#7a5f00`, red `#b42318` | Always with a label, never color alone. Warning moved from amber to ochre so it stays apart from the accent |
 
 ## Type
@@ -86,15 +86,16 @@ Easing curves: `--e-out` `cubic-bezier(.16,1,.3,1)` for arrivals, `--e-in` `cubi
 
 Before revealing the new screen, it waits up to about 0.4 s for that screen's data, so the header lands with its real title instead of a spinner. The side bar and top bar never animate during ordinary navigation. With reduced motion turned on, or in a browser without view transitions, navigation behaves exactly as it did before.
 
-## The sign-in loop
+## The sign-in film
 
-The sign-in screen shows the three-stage procurement loop (`web/src/components/McaThreeStageLoop.tsx`), drawn on a 2D canvas and timed with GSAP. Stage 1: the PO goes from the project manager to procurement and is approved. Stage 2: the vendor takes it and loads crates on a flatbed. Stage 3: the truck drives over and the project manager unloads with a forklift. It loops every 24 seconds.
+The sign-in screens show a 5-second film of a PO's three steps on site (`web/src/components/LoginFilm.tsx`): the PO is signed at a desk, the vendor loads a flatbed with lumber and steel, and a forklift unloads it. The files are in `web/public/login/`.
 
-- It and GSAP load in their own chunk on the sign-in screens only: 31 KB compressed. The workspace never loads them.
-- The sign-in screen uses `resolution="auto"`, which sizes the canvas to its box times the pixel ratio (max 2). The 8K default would ask phones for a canvas bigger than iPhone Safari allows.
-- The bar under it has Pause and a scrub bar, so moving content can be stopped. The resolution, frame rate and WebM export controls are still in the component (`controls="full"`) but not shown on sign-in.
-- With reduced motion it shows one still frame from stage 3 and starts paused.
-- On phones the form comes first and the loop sits below it.
+- The original upload was 5.6 MB with a sound track. It's served without sound as WebM (410 KB) with an MP4 fallback (680 KB), plus a poster frame (36 KB). The workspace never loads them.
+- It plays muted on a loop. Under it are a Pause button and the three steps, with the current one marked.
+- With reduced motion it doesn't start on its own: you see the poster frame and can press Play.
+- On phones the form comes first and the film sits below it.
+
+The film replaced a canvas loop drawn with GSAP (commit `36db323`), which replaced the Three.js orbit.
 
 ## Financial visuals
 
@@ -136,8 +137,8 @@ Committed and pending are told apart by texture as well as color, and each bar h
 ## Performance
 
 - Every screen but the dashboard loads in its own chunk. Once you're signed in, the rest download in the background, so moving between screens doesn't wait. The main bundle went from 194 KB to 153 KB compressed. Most of what's left is React, the router and the Supabase client.
-- The sign-in loop (31 KB compressed, GSAP included) loads only on the sign-in screens. It replaced the Three.js orbit (150 KB).
-- Measured on the sign-in screen while the loop plays: a keystroke shows up within 15 to 21 ms and the page holds 60 frames a second. With the CPU slowed 4x it is 15 to 80 ms and 53 frames a second.
+- The sign-in film (410 KB WebM) loads only on the sign-in screens, and no JavaScript library comes with it.
+- Measured on the sign-in screen while the film plays: a keystroke shows up within 12 to 20 ms and the page holds 60 frames a second. With the CPU slowed 4x it is 14 to 40 ms, still at 60 frames a second.
 
 ## Accessibility checks
 
@@ -176,7 +177,7 @@ To run the walkthrough with reduced motion, set `REDUCED=1`.
 |---|---|---|
 | 1 | Audit of every screen | Done |
 | 2 | Design system: color, type, shape, motion tokens | Done |
-| 3 | Sign-in stage (now the three-stage loop) | Done |
+| 3 | Sign-in stage (now the three-stage film) | Done |
 | 4 | Workspace transitions and shared elements | Done |
 | 5 | Financial visual theatre: rolling figures, ledger strips, commitment bars, PO lifecycle | Done |
 | 6 | Dashboard and project workspace compositions | Done |
