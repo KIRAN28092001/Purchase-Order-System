@@ -77,8 +77,11 @@ export function Shell({ crumbs, children }: { crumbs: [string, string?][]; child
         <nav className="nav">
           {items.filter((i) => i[3]).map(([to, l, ic]) => (
             <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => (isActive ? "on" : "")} title={l}>
-              <Icon n={ic} /><span>{l}</span>
-              {to === "/approvals" && queue > 0 && <span className="cnt">{queue}</span>}
+              {({ isActive }) => <>
+                {isActive && <i className="ind" aria-hidden="true" />}
+                <Icon n={ic} /><span>{l}</span>
+                {to === "/approvals" && queue > 0 && <span className="cnt">{queue}</span>}
+              </>}
             </NavLink>
           ))}
         </nav>
@@ -102,7 +105,7 @@ export function Shell({ crumbs, children }: { crumbs: [string, string?][]; child
             </button>
             {open === "n" && (
               <div className="notif">
-                <div className="card-h"><h3>Notifications</h3>{unreadCount > 0 && <div className="acts"><button className="btn sm ghost" onClick={markAll}>Mark all read</button></div>}</div>
+                <div className="card-h"><h2>Notifications</h2>{unreadCount > 0 && <div className="acts"><button className="btn sm ghost" onClick={markAll}>Mark all read</button></div>}</div>
                 {notes.length === 0 ? <div className="empty">No notifications yet.</div> : (
                   <ul className="list">{notes.map((n) => (
                     <li key={n.id} className={n.is_read ? "" : "unread"} onClick={() => openNote(n)}>

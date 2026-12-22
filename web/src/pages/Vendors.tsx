@@ -38,7 +38,7 @@ export function VendorsPage() {
             <tbody>{rows.map((v) => (
               <tr key={v.id}>
                 <td data-l="Code"><Link className="idlink" to={`/vendors/${v.id}`}>{v.vendor_code}</Link></td>
-                <td data-l="Vendor" className="desc">{v.name} {!v.is_active && <Badge s="voided" text="Inactive" />}</td>
+                <td data-l="Vendor" className="desc"><span className="mono-av" aria-hidden="true">{initials(v.name)}</span>{v.name} {!v.is_active && <Badge s="voided" text="Inactive" />}</td>
                 <td data-l="Category">{v.category}</td>
                 <td data-l="Contact">{v.contact_name}{v.phone && <div className="faint" style={{ fontSize: 12 }}>{v.phone}</div>}</td>
                 <td data-l="Terms">{v.payment_terms}</td>
@@ -140,10 +140,10 @@ export function VendorPage() {
   return (
     <Shell crumbs={[["Vendors", "/vendors"], [v.name]]}>
       <div className="ph">
-        <div><h1>{v.name}</h1><p>{v.vendor_code}{v.category && <> · {v.category}</>} {!v.is_active && <Badge s="voided" text="Inactive" />}</p></div>
+        <div className="vhead"><span className="mono-av lg" aria-hidden="true">{initials(v.name)}</span><div><div className="eyebrow num">Vendor {v.vendor_code}</div><h1>{v.name}</h1><p>{v.category || "No category"} {!v.is_active && <Badge s="voided" text="Inactive" />}</p></div></div>
         {manage && <div className="acts"><button className="btn" onClick={() => setEditing("tax")}>Tax and insurance</button><button className="btn" onClick={() => setEditing("vendor")}>Edit vendor</button></div>}
       </div>
-      <div className="card strip strip6" style={{ marginBottom: 16 }}>
+      <div className="card strip strip6 ledger" style={{ marginBottom: 16 }}>
         <Stat l="Committed" v={money(sum.committed_amount, false)} />
         <Stat l="Pending approval" v={money(sum.pending_amount, false)} />
         <Stat l="POs" v={String(sum.po_count)} s={`${sum.project_count} projects`} />
@@ -152,8 +152,8 @@ export function VendorPage() {
         <Stat l="Insurance" v={manage ? (tax?.insurance_expires_on ? fdate(tax.insurance_expires_on) : "Not on file") : "Restricted"} bad={Boolean(insExpired)} s={insExpired ? "Expired" : undefined} />
       </div>
       <div className="grid g-7-5">
-        <div className="card"><div className="card-h"><h3>Purchase orders</h3></div><POTable rows={pos} empty="No POs with this vendor on projects you can see." /></div>
-        <div className="card"><div className="card-h"><h3>Contact</h3></div><div className="card-b">
+        <div className="card"><div className="card-h"><h2>Purchase orders</h2></div><POTable rows={pos} empty="No POs with this vendor on projects you can see." /></div>
+        <div className="card"><div className="card-h"><h2>Contact</h2></div><div className="card-b">
           <dl className="kv">
             <dt>Contact</dt><dd>{v.contact_name || "Not set"}</dd>
             <dt>Phone</dt><dd>{v.phone || "Not set"}</dd>
@@ -170,4 +170,9 @@ export function VendorPage() {
       {editing === "tax" && <TaxForm vendor={v} tax={tax} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
     </Shell>
   );
+}
+
+// Two letters for a vendor's monogram: first letters of the first two words.
+function initials(name: string) {
+  return name.split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
 }

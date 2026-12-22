@@ -58,7 +58,7 @@ export function InvoicesPage() {
               <tbody>{rows.map((i) => {
                 const late = i.status === "approved" && i.kind === "invoice" && i.due_date < today() && Number(bal[i.id]?.open_payable) > 0;
                 return (
-                  <tr key={i.id}>
+                  <tr key={i.id} data-s={late ? "late" : i.status}>
                     <td data-l="Number"><Link className="idlink" to={`/purchase-orders/${i.po_id}`}>{i.number}</Link>
                       <div className="faint" style={{ fontSize: 12 }}>{i.kind === "credit_note" ? "Credit note" : "Invoice"} {i.vendor_ref}</div></td>
                     <td data-l="Vendor" className="desc">{i.vendors?.name}

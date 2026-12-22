@@ -28,7 +28,7 @@ export function POTable({ rows, empty = "No purchase orders yet.", showJob = tru
         </tr></thead>
         <tbody>
           {rows.map((p) => (
-            <tr key={p.id} onClick={() => nav(`/purchase-orders/${p.id}`)} style={{ cursor: "pointer" }}>
+            <tr key={p.id} data-s={p.status} onClick={() => nav(`/purchase-orders/${p.id}`)} style={{ cursor: "pointer" }}>
               <td data-l="PO number"><Link className="idlink" to={`/purchase-orders/${p.id}`} onClick={(e) => e.stopPropagation()}>{p.po_number}</Link></td>
               {showJob && <td data-l="Job">{p.job_number}</td>}
               <td data-l="Vendor">{p.vendor_name}</td>

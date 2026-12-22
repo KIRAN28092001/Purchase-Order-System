@@ -7,8 +7,29 @@ const SHOTS = process.env.SHOTS || "shots";
 const out = (n) => `${SHOTS}/${n}.png`;
 const errors = [];
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Pacific/Honolulu" });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Pacific/Honolulu", reducedMotion: process.env.REDUCED ? "reduce" : "no-preference" });
 const page = await ctx.newPage();
+// Screenshots wait for any screen transition to finish, so they show the settled screen.
+const rawShot = page.screenshot.bind(page);
+page.screenshot = async (o) => {
+  await page.waitForFunction(() => !document.documentElement.dataset.vt, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(800);
+  if (process.env.AXE) await axeCheck(page, o?.path);
+  return rawShot(o);
+};
+// Optional accessibility scan (set AXE to the path of axe.min.js): runs axe on every
+// screen the walkthrough photographs and prints a summary at the end.
+const axeSeen = new Map();
+async function axeCheck(pg, label) {
+  const fs = await import("node:fs");
+  // Evaluated through the browser's debugging protocol, which the page's security policy
+  // doesn't apply to (it rightly refuses injected script tags).
+  if (!(await pg.evaluate(() => Boolean(window.axe)))) await pg.evaluate(fs.readFileSync(process.env.AXE, "utf8") + ";0");
+  const res = await pg.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"], runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "best-practice"] })).violations
+    .map((v) => ({ id: v.id, impact: v.impact, help: v.help, n: v.nodes.length, where: v.nodes.slice(0, 3).map((x) => x.target.join(" ")) }))).catch((e) => [{ id: "axe-error", help: String(e), n: 0, where: [] }]);
+  for (const v of res) { const k = v.id; const e = axeSeen.get(k) || { ...v, screens: [] }; e.screens.push(String(label || "").split("/").pop()); axeSeen.set(k, e); }
+}
+process.on("exit", () => { if (process.env.AXE) console.log("AXE", JSON.stringify([...axeSeen.values()], null, 1)); });
 page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
 page.on("console", (m) => { if (m.type() === "error") errors.push("console: " + m.text()); });
 
@@ -106,7 +127,7 @@ if (previewTotal !== dbTotal) throw new Error("preview total differs from databa
 await page.screenshot({ path: out("04-po-submitted"), fullPage: true });
 // coordinator can't approve own
 if (await page.locator("button:has-text('Approve')").count()) throw new Error("coordinator sees Approve");
-if (await page.locator("h3:has-text('Budget check')").count()) throw new Error("coordinator sees the budget check");
+if (await page.locator("h2:has-text('Budget check')").count()) throw new Error("coordinator sees the budget check");
 step("coordinator created and submitted " + poNo);
 
 // PM approves L1
@@ -114,7 +135,7 @@ await login("pm@example.test");
 await page.waitForSelector("text=Waiting for your approval");
 await page.screenshot({ path: out("05-dashboard-pm") });
 await page.click(`a:has-text("${poNo}")`);
-await page.waitForSelector("h3:has-text('Budget check')");
+await page.waitForSelector("h2:has-text('Budget check')");
 await page.waitForSelector("text=Within budget");
 await page.screenshot({ path: out("05a-po-budget-check"), fullPage: true });
 await page.click("button:has-text('Approve')");
@@ -134,7 +155,7 @@ await page.click("button:has-text('Approve')");
 await page.click(".modal button:has-text('Approve')");
 await page.waitForSelector(".modal", { state: "detached" });
 await page.waitForSelector("button:has-text('Mark as issued')");
-const committed = await page.locator(".strip > div").nth(1).locator(".v").innerText();
+const committed = await page.locator(".strip > div").nth(1).locator(".v .sr").innerText();
 console.log("committed after approval", committed);
 if (committed !== dbTotal) throw new Error("committed should equal approved total");
 await page.click("button:has-text('Mark as issued')");
@@ -170,7 +191,7 @@ await page.fill(".modal input[placeholder^='Damaged']", "Half a case was the wro
 await page.click(".modal button:has-text('Record return')");
 await page.waitForSelector(".modal", { state: "detached" });
 await page.waitForSelector(`.list .t1:has-text("${poNo}-RT01")`);
-const recv = await page.locator(".strip > div").nth(3).locator(".v").innerText();
+const recv = await page.locator(".strip > div").nth(3).locator(".v .sr").innerText();
 console.log("received value after receipt and return", recv);
 if (recv !== "$4,465.96") throw new Error("received value should be $4,465.96, got " + recv);
 await page.screenshot({ path: out("06d-po-receiving"), fullPage: true });
@@ -203,7 +224,7 @@ await page.waitForSelector(".modal", { state: "detached" });
 await page.waitForSelector(`li:has-text("${poNo}-INV02") >> text=On Hold`);
 await page.waitForSelector("text=Line 1 bills 1, but 1 received and 1 already billed");
 if (await page.locator(`li:has-text("${poNo}-INV02") button:has-text('Release')`).count()) throw new Error("recorder can release own invoice");
-const invoiced = await page.locator(".strip > div").nth(4).locator(".v").innerText();
+const invoiced = await page.locator(".strip > div").nth(4).locator(".v .sr").innerText();
 console.log("invoiced", invoiced);
 if (invoiced !== "$7,031.93") throw new Error("invoiced should be $7,031.93, got " + invoiced);
 await page.screenshot({ path: out("06f-po-invoices"), fullPage: true });
@@ -243,7 +264,7 @@ await page.waitForSelector("a:has-text('PAY-')");
 await page.screenshot({ path: out("06i-payments-page") });
 await page.click("a[href='/purchase-orders']"); await page.click(`a:has-text("${poNo}")`);
 await page.waitForSelector(`li:has-text("${poNo}-INV01") >> text=Paid`);
-const paid = await page.locator(".strip > div").nth(5).locator(".v").innerText();
+const paid = await page.locator(".strip > div").nth(5).locator(".v .sr").innerText();
 console.log("paid", paid);
 if (paid !== "$7,031.93") throw new Error("PO paid should be $7,031.93, got " + paid);
 if (await page.locator(`li:has-text("${poNo}-INV01") button:has-text('Void')`).count()) throw new Error("paid invoice can be voided");
@@ -252,7 +273,7 @@ step("admin paid both invoices by check");
 // Reconciliation: the four figures for the PO and the vendor ledger check
 await page.click("a[href='/reconciliation']");
 await page.waitForSelector("h1:has-text('Reconciliation')");
-const openItems = await page.locator(".kpi").nth(0).locator(".v").innerText();
+const openItems = await page.locator(".kpi").nth(0).locator(".v .sr").innerText(); // the exact value; the visible figure rolls up to it
 console.log("open reconciliation items", openItems);
 await page.screenshot({ path: out("06j-reconciliation"), fullPage: true });
 await page.click("button[role='tab']:has-text('Purchase orders')");
@@ -272,7 +293,7 @@ await field(page, "Phone").locator("input").fill("808-555-0100");
 await page.fill("textarea[placeholder='Printed at the end of every PO PDF']", "Deliver to site between 7 am and 3 pm.");
 await page.click("button:has-text('Save')"); await page.waitForSelector("text=Company details saved");
 await page.click("a[href='/purchase-orders']"); await page.click(`a:has-text("${poNo}")`);
-await page.waitForSelector("h3:has-text('Documents')");
+await page.waitForSelector("h2:has-text('Documents')");
 // Headless Chromium downloads a PDF rather than showing it, so watch for the signed file request.
 const [signed] = await Promise.all([
   ctx.waitForEvent("request", { predicate: (r) => r.method() === "GET" && r.url().includes("/storage/v1/object/sign/"), timeout: 30000 }),
@@ -313,6 +334,8 @@ await page.click(".tabs a:has-text('PO register')"); await page.waitForSelector(
 await page.click(".tabs a:has-text('Payables aging')"); await page.waitForSelector("text=Owed on invoices");
 await page.screenshot({ path: out("06p-report-aging"), fullPage: true });
 await page.click(".tabs a:has-text('Monthly')"); await page.waitForSelector(".lc-plot svg polyline");
+// Hover only once the tab change has finished animating; during a view transition the page underneath doesn't take the pointer.
+await page.waitForFunction(() => !document.documentElement.dataset.vt); await page.waitForTimeout(650);
 const box = await page.locator(".lc-plot").boundingBox();
 await page.mouse.move(box.x + box.width - 30, box.y + 100); await page.waitForSelector(".lc-tip");
 const tip = await page.locator(".lc-tip").innerText();
@@ -332,7 +355,7 @@ await page.click(".tabs a:has-text('Settings')"); await page.waitForSelector(".p
 if (!(await page.locator("input[aria-label='Approvals in the app']").isDisabled())) throw new Error("approvals can be turned off");
 await page.uncheck("input[aria-label='Reconciliation in the app']"); await page.waitForSelector("text=Notifications turned off");
 await page.uncheck("input[aria-label='Budgets by email']"); await page.waitForSelector("text=Email turned off");
-await page.waitForSelector("h3:has-text('Email sending')");
+await page.waitForSelector("h2:has-text('Email sending')");
 await page.reload(); await page.waitForSelector(".pref");
 if (await page.locator("input[aria-label='Reconciliation in the app']").isChecked()) throw new Error("setting didn't stick");
 if (await page.locator("input[aria-label='Budgets by email']").isChecked()) throw new Error("email setting didn't stick");
@@ -354,8 +377,8 @@ await field(page.locator(".li").nth(0), "Qty").locator("input").fill("3");
 await page.click("button:has-text('Save and submit')");
 await page.waitForURL(/\/purchase-orders\/[0-9a-f-]{36}$/);
 await page.waitForSelector("text=Rev 01");
-const stillCommitted = await page.locator(".strip > div").nth(1).locator(".v").innerText();
-const pending = await page.locator(".strip > div").nth(2).locator(".v").innerText();
+const stillCommitted = await page.locator(".strip > div").nth(1).locator(".v .sr").innerText();
+const pending = await page.locator(".strip > div").nth(2).locator(".v .sr").innerText();
 console.log("during revision: committed", stillCommitted, "pending", pending);
 if (stillCommitted !== dbTotal) throw new Error("commitment changed before revision approval");
 await page.screenshot({ path: out("07-revision-review"), fullPage: true });
@@ -363,7 +386,8 @@ step("revision submitted; commitment unchanged");
 
 // The project budget shows the committed PO, the revision as pending, and takes an adjustment
 await openProject("24-117");
-const row01 = page.locator(".t tbody tr", { hasText: "01 " }).first();
+await page.waitForSelector("#sec-budget td[data-l='Budget']"); // the budget table loads after the page
+const row01 = page.locator("#sec-budget .t tbody tr", { hasText: "01 " }).first();
 const c01 = await row01.locator("td[data-l='Committed']").innerText();
 const p01 = await row01.locator("td[data-l='Pending']").innerText();
 console.log("budget 01: committed", c01, "pending", p01);

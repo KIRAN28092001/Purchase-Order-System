@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Shell } from "../components/Shell";
+import { Coverage, SpendFlow } from "../components/Theatre";
 import { POTable } from "../components/POTable";
 import { BudgetCard } from "../components/Budget";
-import { Badge, Empty, ErrorBox, Field, Icon, Loading, Meter, Modal, Stat, useToast } from "../components/ui";
+import { Badge, Empty, ErrorBox, Field, Icon, Loading, Modal, Stat, useToast } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { db, loadPeople, q, useLoad, type PoSummary, type Profile, type Project, type ProjectSummary } from "../lib/data";
 import { fdate, personName } from "../lib/format";
@@ -126,13 +127,12 @@ export function ProjectPage() {
   const { proj, sum, pos, people } = data;
   const contract = centsOf(proj.contract_value);
   const committed = centsOf(sum.committed_amount);
-  const pct = contract > 0n ? Number((committed * 10000n) / contract) / 10000 : 0;
   const isPM = proj.project_manager_id === access?.user_id;
 
   return (
     <Shell crumbs={[["Projects", "/projects"], [proj.job_number]]}>
       <div className="ph">
-        <div><h1>{proj.job_number} · {proj.name}</h1>
+        <div><div className="eyebrow num">Job {proj.job_number}</div><h1>{proj.name}</h1>
           <p><Badge s={proj.status} /> {proj.client_name && <> · {proj.client_name}</>}{proj.location && <> · {proj.location}</>}
             {" · PM "}{personName(people[proj.project_manager_id || ""]) || "none"}{proj.start_date && <> · {fdate(proj.start_date)}{proj.end_date && <> to {fdate(proj.end_date)}</>}</>}</p></div>
         <div className="acts">
@@ -141,7 +141,7 @@ export function ProjectPage() {
           {can("po.create") && ["planning", "active"].includes(proj.status) && <Link className="btn pri" to={`/purchase-orders/new?project=${proj.id}`}><Icon n="plus" />New PO</Link>}
         </div>
       </div>
-      <div className="card strip strip6" style={{ marginBottom: 16 }}>
+      <div className="card strip strip6 ledger" style={{ marginBottom: 12 }}>
         <Stat l="Contract value" v={money(proj.contract_value, false)} />
         <Stat l="Committed" v={fmtCents(committed, false)} s={`${sum.po_count} POs`} />
         <Stat l="Pending approval" v={money(sum.pending_amount, false)} s={`${sum.review_count} in review`} />
@@ -149,10 +149,18 @@ export function ProjectPage() {
         <Stat l="Invoiced" v={can("finance.view") ? money(sum.invoiced_amount, false) : "Not shown"} s={can("finance.view") ? `${money(sum.received_amount, false)} received` : undefined} />
         <Stat l="Paid" v={can("finance.view") ? money(sum.paid_amount, false) : "Not shown"} />
       </div>
-      {contract > 0n && <div className="card card-b" style={{ marginBottom: 16 }}><div className="faint" style={{ fontSize: 12.5, marginBottom: 6 }}>Committed of contract value</div><Meter pct={pct} /></div>}
-      <div style={{ marginBottom: 16 }}><BudgetCard projectId={proj.id} jobNumber={proj.job_number} /></div>
-      <div className="card">
-        <div className="card-h"><h3>Purchase orders</h3></div>
+      <nav className="secnav no-print" aria-label="On this page">
+        {[["sec-overview", "Overview"], ["sec-budget", "Budget"], ["sec-pos", `Purchase orders (${pos.length})`]].map(([k, l]) => (
+          <button key={k} type="button" onClick={() => document.getElementById(k)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })}>{l}</button>))}
+      </nav>
+      <div id="sec-overview" className={`grid ${can("finance.view") ? "g-7-5" : ""}`} style={{ marginBottom: 16 }}>
+        {contract > 0n ? <Coverage contract={Number(contract) / 100} committed={Number(committed) / 100} pending={Number(sum.pending_amount) || 0} />
+          : <div className="card card-b faint">No contract value set, so there's no coverage to show.</div>}
+        {can("finance.view") && <SpendFlow committed={Number(committed) / 100} received={Number(sum.received_amount) || 0} invoiced={Number(sum.invoiced_amount) || 0} paid={Number(sum.paid_amount) || 0} />}
+      </div>
+      <div id="sec-budget" style={{ marginBottom: 16 }}><BudgetCard projectId={proj.id} jobNumber={proj.job_number} /></div>
+      <div id="sec-pos" className="card">
+        <div className="card-h"><h2>Purchase orders</h2></div>
         <POTable rows={pos} showJob={false} empty="No purchase orders on this project yet." />
       </div>
       {editing && <ProjectForm project={proj} people={people} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}

@@ -5,6 +5,7 @@ import { Badge, ErrorBox, Field, Icon, Loading, Modal, useToast } from "../compo
 import { PoStatus } from "../components/POTable";
 import { ReceivingCard } from "../components/Receiving";
 import { PoBudgetCard } from "../components/Budget";
+import { Cell, Lifecycle } from "../components/Theatre";
 import { InvoicesCard, type Balance, type Invoice, type InvoiceLine, type InvoicingLine } from "../components/Invoices";
 import { db, loadPeople, q, useLoad, type CostCode, type Line, type PoSummary, type Profile, type Project, type Receipt, type ReceiptLine, type ReceivingLine, type Revision, type Step, type Vendor } from "../lib/data";
 import { fdate, fdatetime, personName, revLabel } from "../lib/format";
@@ -145,14 +146,25 @@ export function PODetailPage() {
           {can("reconcile.resolve") && <> <button className="btn sm ghost" onClick={() => setResolving(r)}>Accept</button></>}</li>)}</ul>
       </div></div>}
 
-      <div className="card strip strip6" style={{ marginBottom: 16 }}>
-        <div><div className="l">Current approved</div><div className="v num">{po.approved_revision_no !== null ? money(po.approved_total) : "None yet"}</div><div className="s">{po.approved_revision_no !== null ? `${revLabel(po.approved_revision_no)} · original ${money(sum.original_amount)}` : `Original ${money(sum.original_amount)}`}</div></div>
-        <div><div className="l">Committed</div><div className="v num">{money(sum.committed_amount)}</div></div>
-        <div><div className="l">Pending approval</div><div className="v num">{money(sum.pending_amount)}</div></div>
-        <div><div className="l">Received</div><div className="v num">{money(sum.received_amount)}</div><div className="s">Created {fdate(po.created_at)} by {p(po.created_by)}</div></div>
-        <div><div className="l">Invoiced</div><div className="v num">{can("finance.view") || can("invoice.record") ? money(sum.invoiced_amount) : "Not shown"}</div>{Number(sum.on_hold_amount) > 0 && <div className="s" style={{ color: "var(--amber)" }}>{money(sum.on_hold_amount)} on hold</div>}</div>
-        <div><div className="l">Paid</div><div className="v num">{can("finance.view") || can("payment.record") ? money(sum.paid_amount) : "Not shown"}</div></div>
-      </div>
+      {(() => {
+        const fin = can("finance.view") || can("invoice.record"), pay = can("finance.view") || can("payment.record");
+        const base = Number(sum.committed_amount) || Number(po.approved_total) || 0;
+        const of = (n: unknown) => (base > 0 ? Number(n) / base : null);
+        return <>
+          <div className="card strip strip6 ledger" style={{ marginBottom: 12 }}>
+            <Cell l="Current approved" v={po.approved_revision_no !== null ? money(po.approved_total) : "None yet"} s={po.approved_revision_no !== null ? `${revLabel(po.approved_revision_no)} · original ${money(sum.original_amount)}` : `Original ${money(sum.original_amount)}`} />
+            <Cell l="Committed" v={money(sum.committed_amount)} />
+            <Cell l="Pending approval" v={money(sum.pending_amount)} />
+            <Cell l="Received" v={money(sum.received_amount)} share={of(sum.received_amount)} of="committed" s={`Created ${fdate(po.created_at)} by ${p(po.created_by)}`} />
+            <Cell l="Invoiced" v={fin ? money(sum.invoiced_amount) : "Not shown"} share={fin ? of(sum.invoiced_amount) : null} of="committed" s={Number(sum.on_hold_amount) > 0 ? <span style={{ color: "var(--amber)" }}>{money(sum.on_hold_amount)} on hold</span> : undefined} />
+            <Cell l="Paid" v={pay ? money(sum.paid_amount) : "Not shown"} share={pay ? of(sum.paid_amount) : null} of="committed" />
+          </div>
+          <div className="no-print" style={{ marginBottom: 16 }}>
+            <Lifecycle history={history} po={po} showMoney={fin && pay}
+              amounts={{ received: Number(sum.received_amount), invoiced: Number(sum.invoiced_amount), paid: Number(sum.paid_amount) }} />
+          </div>
+        </>;
+      })()}
 
       {revs.length > 1 && (
         <div className="tabs no-print">{[...revs].reverse().map((r) => (
@@ -161,8 +173,8 @@ export function PODetailPage() {
 
       <div className="grid g-doc">
         <div className="stack">
-          <div className="card">
-            <div className="card-h"><h3>{revLabel(rev.revision_no)} · {rev.description}</h3><div className="acts"><Badge s={rev.status} /></div></div>
+          <div className="card doc-card">
+            <div className="card-h"><h2><span className="doc-no num">{po.po_number}</span>{revLabel(rev.revision_no)} · {rev.description}</h2><div className="acts"><Badge s={rev.status} /></div></div>
             <div className="card-b">
               {rev.change_reason && <div className="callout amber" style={{ marginTop: 0, marginBottom: 14 }}><b>Reason for change:</b>&nbsp;{rev.change_reason}</div>}
               <dl className="kv">
@@ -176,8 +188,8 @@ export function PODetailPage() {
               </dl>
             </div>
           </div>
-          <div className="card">
-            <div className="card-h"><h3>Line items</h3></div>
+          <div className="card doc-card">
+            <div className="card-h"><h2>Line items</h2><div className="acts"><span className="faint num">{lines.length} {lines.length === 1 ? "line" : "lines"}</span></div></div>
             <div className="tw"><table className="t cards">
               <thead><tr><th>#</th><th>Item</th><th>Cost code</th><th className="r">Qty</th><th className="r">Unit price</th><th className="r">Disc %</th><th className="r">Tax %</th><th className="r">Total</th></tr></thead>
               <tbody>{lines.map((l) => (
@@ -219,8 +231,8 @@ export function PODetailPage() {
         </div>
         <div className="stack no-print">
           <PoBudgetCard poId={po.id} reloadKey={data} />
-          <div className="card">
-            <div className="card-h"><h3>Approvals{rev.approval_round > 1 ? ` · round ${rev.approval_round}` : ""}</h3></div>
+          <div className="card approvals">
+            <div className="card-h"><h2>Approvals{rev.approval_round > 1 ? ` · round ${rev.approval_round}` : ""}</h2></div>
             {steps.length === 0 ? <div className="empty">{rev.status === "draft" ? "Levels are set when the PO is submitted." : "No approval steps."}</div> : (
               <ul className="list">{steps.map((s) => (
                 <li key={s.id} style={{ alignItems: "flex-start" }}>
@@ -235,7 +247,7 @@ export function PODetailPage() {
                 </li>))}</ul>)}
           </div>
           <div className="card">
-            <div className="card-h"><h3>History</h3></div>
+            <div className="card-h"><h2>History</h2></div>
             <div className="card-b">
               {history.length === 0 ? <div className="faint">No history yet.</div> : (
                 <ul className="timeline">{[...history].reverse().map((h, i) => (

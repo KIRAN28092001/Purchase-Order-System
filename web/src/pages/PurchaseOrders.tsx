@@ -35,6 +35,12 @@ export function POListPage() {
     return (data || []).filter((p) => fn(p) && (!job || p.job_number === job)
       && (!t || [p.po_number, p.vendor_name, p.description, p.job_number].some((x) => (x || "").toLowerCase().includes(t))));
   }, [data, group, text, job]);
+  const counts = useMemo(() => {
+    const t = text.trim().toLowerCase();
+    const base = (data || []).filter((p) => (!job || p.job_number === job)
+      && (!t || [p.po_number, p.vendor_name, p.description, p.job_number].some((x) => (x || "").toLowerCase().includes(t))));
+    return Object.fromEntries(GROUPS.map(([k, , fn]) => [k, base.filter(fn).length]));
+  }, [data, text, job]);
   const total = rows.reduce((a, p) => a + centsOf(p.committed_amount), 0n);
 
   return (
@@ -49,7 +55,7 @@ export function POListPage() {
           <select className="sel" aria-label="Job" value={job} onChange={(e) => setParam("job", e.target.value)}>
             <option value="">All jobs</option>{jobs.map((j) => <option key={j} value={j}>{j}</option>)}</select>
           <div className="sp" />
-          <div className="seg">{GROUPS.map(([k, l]) => <button key={k} className={group === k ? "on" : ""} onClick={() => setParam("g", k === "all" ? "" : k)}>{l}</button>)}</div>
+          <div className="seg">{GROUPS.map(([k, l]) => <button key={k} className={group === k ? "on" : ""} onClick={() => setParam("g", k === "all" ? "" : k)}>{l}{data && <> <span className="ct num">{counts[k]}</span></>}</button>)}</div>
         </div>
         {loading && !data ? <Loading /> : error ? <div className="card-b"><ErrorBox msg={error} retry={reload} /></div>
           : <POTable rows={rows} empty={data?.length ? "No POs match these filters." : "No purchase orders yet."} />}

@@ -205,7 +205,7 @@ function Form({ data, me, presetProject }: { data: FormData; me: string; presetP
       <div className="grid g-7-5">
         <div>
           <section className="card fs">
-            <div className="card-h"><h3><span className="n">1</span>Project and vendor</h3></div>
+            <div className="card-h"><h2><span className="n">1</span>Project and vendor</h2></div>
             <div className="card-b fg">
               <Field label="Project" req><select className="sel" style={{ width: "100%" }} value={projectId} disabled={Boolean(ex)} onChange={(e) => pickProject(e.target.value)}>
                 <option value="">Choose a project</option>{openProjects.map((p) => <option key={p.id} value={p.id}>{p.job_number} · {p.name}</option>)}</select></Field>
@@ -226,7 +226,7 @@ function Form({ data, me, presetProject }: { data: FormData; me: string; presetP
           </section>
 
           <section className="card fs">
-            <div className="card-h"><h3><span className="n">2</span>Line items</h3>
+            <div className="card-h"><h2><span className="n">2</span>Line items</h2>
               <div className="acts"><button className="btn sm" onClick={() => { setLines([...lines, blank()]); setDirty(true); }}><Icon n="plus" />Add line</button></div></div>
             {lines.map((l, i) => {
               const c = calc[i];
@@ -254,7 +254,7 @@ function Form({ data, me, presetProject }: { data: FormData; me: string; presetP
           </section>
 
           <section className="card fs">
-            <div className="card-h"><h3><span className="n">3</span>Charges and delivery</h3></div>
+            <div className="card-h"><h2><span className="n">3</span>Charges and delivery</h2></div>
             <div className="card-b fg">
               <Field label="Freight" hint="Not taxed."><input className="inp r num" inputMode="decimal" value={h.freight} placeholder="0.00" onChange={setHf("freight")} /></Field>
               <Field label="Freight cost code">{codeSel(h.freight_cost_code_id, (v) => { setH({ ...h, freight_cost_code_id: v }); setDirty(true); }, "Freight cost code")}</Field>
@@ -272,8 +272,8 @@ function Form({ data, me, presetProject }: { data: FormData; me: string; presetP
           </section>
         </div>
         <div>
-          <div className="card card-b sum">
-            <h3 style={{ margin: "0 0 10px", fontSize: 14 }}>Summary</h3>
+          <div className="card card-b sum receipt">
+            <h2>Summary</h2>
             <div className="row"><span>Subtotal</span><span className="num">{fmtCents(totals.g)}</span></div>
             {totals.d > 0n && <div className="row"><span>Discounts</span><span className="num">-{fmtCents(totals.d)}</span></div>}
             <div className="row"><span>Tax</span><span className="num">{fmtCents(totals.t)}</span></div>

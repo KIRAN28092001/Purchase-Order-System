@@ -27,13 +27,13 @@ export function ReceivingPage() {
     <Shell crumbs={[["Receiving"]]}>
       <div className="ph"><div><h1>Receiving</h1><p>Record deliveries and returns against approved POs. Receiving doesn't change PO totals.</p></div></div>
       {loading && !data ? <Loading /> : error || !data ? <ErrorBox msg={error || ""} retry={reload} /> : (
-        <div className="grid g-doc">
+        <div className="grid g-doc rcv-page">
           <div className="card">
-            <div className="card-h"><h3>Waiting for delivery</h3></div>
+            <div className="card-h"><h2>Waiting for delivery</h2></div>
             <div className="toolbar"><div className="search2"><Icon n="search" /><input placeholder="PO number, vendor, job" aria-label="Filter POs" value={text} onChange={(e) => setText(e.target.value)} /></div></div>
             {open.length === 0 ? <Empty>{data.open.length ? "No POs match." : "No approved POs are waiting for delivery."}</Empty> : (
               <div className="tw"><table className="t cards">
-                <thead><tr><th>PO number</th><th>Job</th><th>Vendor</th><th>Status</th><th className="r">Committed</th><th className="r">Received</th><th /></tr></thead>
+                <thead><tr><th>PO number</th><th>Job</th><th>Vendor</th><th>Status</th><th className="r">Committed</th><th className="r">Received</th><th><span className="sr">Actions</span></th></tr></thead>
                 <tbody>{open.map((p) => (
                   <tr key={p.id}>
                     <td data-l="PO number"><Link className="idlink" to={`/purchase-orders/${p.id}`}>{p.po_number}</Link></td>
@@ -47,7 +47,7 @@ export function ReceivingPage() {
               </table></div>)}
           </div>
           <div className="card">
-            <div className="card-h"><h3>Recent receipts and returns</h3></div>
+            <div className="card-h"><h2>Recent receipts and returns</h2></div>
             {data.recent.length === 0 ? <Empty>Nothing recorded yet.</Empty> : (
               <ul className="list">{data.recent.map((g) => (
                 <li key={g.id} style={{ opacity: g.status === "voided" ? 0.6 : 1 }}>

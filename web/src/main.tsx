@@ -1,30 +1,68 @@
-import { StrictMode, type ReactNode } from "react";
+import { lazy, StrictMode, Suspense, useEffect, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, unstable_HistoryRouter as HistoryRouter } from "react-router-dom";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
 import "./styles.css";
+import "./theme.css";
+import { history, loginHeld } from "./lib/motion";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { configured } from "./lib/supabase";
 import { Loading, ToastProvider } from "./components/ui";
 import { Login, Pending, NotConfigured, SetPassword } from "./pages/Login";
 import { Dashboard } from "./pages/Dashboard";
-import { ProjectsPage, ProjectPage } from "./pages/Projects";
-import { POListPage } from "./pages/PurchaseOrders";
-import { PODetailPage } from "./pages/PODetail";
-import { POFormPage } from "./pages/POForm";
-import { ApprovalsPage } from "./pages/Approvals";
-import { VendorsPage, VendorPage } from "./pages/Vendors";
-import { SettingsPage } from "./pages/Settings";
-import { ReceivingPage } from "./pages/Receiving";
-import { InvoicesPage } from "./pages/Invoices";
-import { PaymentsPage } from "./pages/Payments";
-import { ReconciliationPage } from "./pages/Reconciliation";
-import { ReportsPage } from "./pages/Reports";
-import { NotificationsPage } from "./pages/Notifications";
+import { Shell } from "./components/Shell";
+
+// Every screen but the dashboard loads in its own chunk. Once the workspace is open, the
+// rest are fetched in the background, so moving between screens rarely waits on the network.
+const loaders = {
+  projects: () => import("./pages/Projects"),
+  pos: () => import("./pages/PurchaseOrders"),
+  poDetail: () => import("./pages/PODetail"),
+  poForm: () => import("./pages/POForm"),
+  approvals: () => import("./pages/Approvals"),
+  vendors: () => import("./pages/Vendors"),
+  settings: () => import("./pages/Settings"),
+  receiving: () => import("./pages/Receiving"),
+  invoices: () => import("./pages/Invoices"),
+  payments: () => import("./pages/Payments"),
+  reconciliation: () => import("./pages/Reconciliation"),
+  reports: () => import("./pages/Reports"),
+  notifications: () => import("./pages/Notifications"),
+};
+function page<M, K extends keyof M>(load: () => Promise<M>, name: K) {
+  return lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType })));
+}
+const ProjectsPage = page(loaders.projects, "ProjectsPage");
+const ProjectPage = page(loaders.projects, "ProjectPage");
+const POListPage = page(loaders.pos, "POListPage");
+const PODetailPage = page(loaders.poDetail, "PODetailPage");
+const POFormPage = page(loaders.poForm, "POFormPage");
+const ApprovalsPage = page(loaders.approvals, "ApprovalsPage");
+const VendorsPage = page(loaders.vendors, "VendorsPage");
+const VendorPage = page(loaders.vendors, "VendorPage");
+const SettingsPage = page(loaders.settings, "SettingsPage");
+const ReceivingPage = page(loaders.receiving, "ReceivingPage");
+const InvoicesPage = page(loaders.invoices, "InvoicesPage");
+const PaymentsPage = page(loaders.payments, "PaymentsPage");
+const ReconciliationPage = page(loaders.reconciliation, "ReconciliationPage");
+const ReportsPage = page(loaders.reports, "ReportsPage");
+const NotificationsPage = page(loaders.notifications, "NotificationsPage");
+
+function Prefetch() {
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 1200));
+    const id = idle(() => { for (const load of Object.values(loaders)) load().catch(() => {}); });
+    return () => { if (window.cancelIdleCallback && typeof id === "number") window.cancelIdleCallback(id); };
+  }, []);
+  return null;
+}
 
 function Gate({ children }: { children: ReactNode }) {
   const { session, access, loading, recovering } = useAuth();
+  const held = useSyncExternalStore(loginHeld.subscribe, loginHeld.get);
   if (loading) return <div className="center"><Loading /></div>;
-  if (!session) return <Login />;
+  if (!session || held) return <Login />;
   if (recovering) return <SetPassword />;
   if (!access?.is_active) return <Pending />;
   return <>{children}</>;
@@ -36,6 +74,8 @@ function App() {
     <AuthProvider>
       <ToastProvider>
         <Gate>
+          <Prefetch />
+          <Suspense fallback={<Shell crumbs={[[""]]}><Loading /></Shell>}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/projects" element={<ProjectsPage />} />
@@ -56,11 +96,31 @@ function App() {
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
         </Gate>
       </ToastProvider>
     </AuthProvider>
   );
 }
+
+// A table that scrolls sideways must be reachable by keyboard. Any .tw wider than its box
+// becomes a focusable, named region; it goes back to plain when it fits again.
+function markScrollers() {
+  for (const el of document.querySelectorAll<HTMLElement>(".tw, .lifecycle")) {
+    const scrolls = el.scrollWidth > el.clientWidth + 1;
+    if (scrolls && !el.hasAttribute("tabindex")) {
+      el.tabIndex = 0; el.setAttribute("role", "region");
+      const h = el.classList.contains("lifecycle") ? "Purchase order lifecycle" : el.closest(".card")?.querySelector(".card-h h2")?.textContent;
+      el.setAttribute("aria-label", h ? `${h}, scrolls sideways` : "Table, scrolls sideways");
+    } else if (!scrolls && el.hasAttribute("tabindex")) {
+      el.removeAttribute("tabindex"); el.removeAttribute("role"); el.removeAttribute("aria-label");
+    }
+  }
+}
+let markQueued = false;
+const queueMark = () => { if (!markQueued) { markQueued = true; requestAnimationFrame(() => { markQueued = false; markScrollers(); }); } };
+new MutationObserver(queueMark).observe(document.getElementById("root")!, { childList: true, subtree: true });
+window.addEventListener("resize", queueMark);
 
 // Refuse to run inside another site's frame (clickjacking). GitHub Pages can't send
 // X-Frame-Options or frame-ancestors, so the page checks for itself.
@@ -77,8 +137,8 @@ if (window.top !== window.self) {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+    <HistoryRouter history={history} basename={import.meta.env.BASE_URL.replace(/\/$/, "")} useTransitions={false}>
       <App />
-    </BrowserRouter>
+    </HistoryRouter>
   </StrictMode>,
 );

@@ -56,7 +56,7 @@ export function InvoicesCard({ po, rows, invoices, lines, balances, people, canI
 
   return (
     <div className="card">
-      <div className="card-h"><h3>Invoices</h3>
+      <div className="card-h"><h2>Invoices</h2>
         <div className="acts">
           {canCredit && <button className="btn sm" onClick={() => setOpen("credit_note")}>Record credit note</button>}
           {canInvoice && <button className="btn sm pri" onClick={() => setOpen("invoice")}>Record invoice</button>}

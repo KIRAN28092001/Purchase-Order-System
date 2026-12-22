@@ -71,10 +71,10 @@ export function ReconciliationPage() {
         </div>
 
         {view === "open" && <div className="card">
-          <div className="card-h"><h3>Open items</h3></div>
+          <div className="card-h"><h2>Open items</h2></div>
           {open.length === 0 ? <Empty>Nothing open. Every PO adds up.</Empty> : (
             <div className="tw"><table className="t cards">
-              <thead><tr><th>PO</th><th>Vendor</th><th>Problem</th><th className="r">Difference</th><th>Since</th><th /></tr></thead>
+              <thead><tr><th>PO</th><th>Vendor</th><th>Problem</th><th className="r">Difference</th><th>Since</th><th><span className="sr">Actions</span></th></tr></thead>
               <tbody>{open.map((x) => (
                 <tr key={x.id}>
                   <td data-l="PO"><Link className="idlink" to={`/purchase-orders/${x.po_id}`}>{x.purchase_orders?.po_number}</Link></td>
@@ -88,11 +88,11 @@ export function ReconciliationPage() {
         </div>}
 
         {view === "pos" && <div className="card">
-          <div className="card-h"><h3>Purchase orders</h3></div>
+          <div className="card-h"><h2>Purchase orders</h2></div>
           {pos.length === 0 ? <Empty>No open POs.</Empty> : (
             <div className="tw"><table className="t cards">
               <thead><tr><th>PO</th><th className="r">Committed</th><th className="r">Received</th><th className="r">Invoiced</th><th className="r">Paid</th>
-                <th className="r">Not billed</th><th className="r">Open to pay</th><th>State</th><th /></tr></thead>
+                <th className="r">Not billed</th><th className="r">Open to pay</th><th>State</th><th><span className="sr">Actions</span></th></tr></thead>
               <tbody>{pos.map((x) => (
                 <tr key={x.po_id}>
                   <td data-l="PO"><Link className="idlink" to={`/purchase-orders/${x.po_id}`}>{x.po_number}</Link><div className="faint" style={{ fontSize: 12 }}>{x.vendor_name}</div></td>
@@ -110,7 +110,7 @@ export function ReconciliationPage() {
         </div>}
 
         {view === "vendors" && <div className="card">
-          <div className="card-h"><h3>Vendor balances</h3></div>
+          <div className="card-h"><h2>Vendor balances</h2></div>
           {data.vendors.length === 0 ? <Empty>No vendor invoices yet.</Empty> : <>
             <div className="tw"><table className="t cards">
               <thead><tr><th>Vendor</th><th className="r">Invoiced, less credits</th><th className="r">Paid</th><th className="r">Balance</th><th>Ledger check</th></tr></thead>
@@ -129,7 +129,7 @@ export function ReconciliationPage() {
         </div>}
 
         {view === "history" && <div className="card">
-          <div className="card-h"><h3>History</h3></div>
+          <div className="card-h"><h2>History</h2></div>
           {done.length === 0 ? <Empty>Nothing accepted or cleared yet.</Empty> : (
             <div className="tw"><table className="t cards">
               <thead><tr><th>PO</th><th>Problem</th><th className="r">Difference</th><th>Outcome</th></tr></thead>

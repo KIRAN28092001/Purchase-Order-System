@@ -1,25 +1,37 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Orbit } from "../components/Orbit";
 import { useAuth } from "../lib/auth";
+import { enterWorkspace, holdLogin } from "../lib/motion";
 import { errText, supabase } from "../lib/supabase";
 
-function AuthCard({ title, children }: { title: string; children: React.ReactNode }) {
+// Every screen before the workspace shares the stage: the procurement orbit behind, a short
+// statement on the left, the panel on the right.
+function AuthCard({ title, lead, children }: { title: string; lead?: string; children: React.ReactNode }) {
   return (
-    <div className="center">
-      <div className="card auth">
-        <div className="card-b">
-          <div className="brand" style={{ padding: 0, marginBottom: 18, color: "var(--text)" }}>
-            <div className="logo">MCA</div>
-            <div><b style={{ color: "var(--text)" }}>MCA Procurement</b><span style={{ color: "var(--text-2)" }}>MC Aquatic Construction</span></div>
-          </div>
-          <h1 style={{ fontSize: 18, margin: "0 0 14px" }}>{title}</h1>
-          {children}
+    <div className="stage">
+      <Orbit />
+      <aside className="stage-copy" aria-label="About MCA Procurement">
+        <div className="eyebrow">MC Aquatic Construction</div>
+        <p className="stage-title">Every purchase, delivery, invoice and payment, in one orbit.</p>
+        <p>Procurement and cost control for every MCA job, from the first PO to the last payment.</p>
+        <div className="lc-steps"><span>PO</span><span>Approval</span><span>Delivery</span><span>Invoice</span><span>Payment</span></div>
+      </aside>
+      <main className="panel">
+        <div className="brand">
+          <div className="logo">MCA</div>
+          <div><b>MCA Procurement</b><span>MC Aquatic Construction</span></div>
         </div>
-      </div>
+        <h1>{title}</h1>
+        {lead && <p className="lead">{lead}</p>}
+        {children}
+      </main>
     </div>
   );
 }
 
 export function Login() {
+  const { session, access } = useAuth();
+  const [entering, setEntering] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<"in" | "reset">("in");
@@ -32,14 +44,17 @@ export function Login() {
     setBusy(true); setErr(""); setOk("");
     try {
       if (mode === "in") {
+        holdLogin(true);
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-        if (error) throw error;
+        if (error) { holdLogin(false); throw error; }
+        setEntering(true);
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin + import.meta.env.BASE_URL });
         if (error) throw error;
         setOk("If that email has an account, a reset link is on its way.");
       }
     } catch (e) {
+      holdLogin(false);
       const m = errText(e);
       setErr(/invalid login/i.test(m) ? "Email or password is wrong." : m);
     } finally {
@@ -47,8 +62,17 @@ export function Login() {
     }
   };
 
+  // The password was accepted: once the user's access has loaded, hand over to the workspace.
+  useEffect(() => {
+    if (!entering || !session) return;
+    if (access) { enterWorkspace(); return; }
+    const t = window.setTimeout(() => holdLogin(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [entering, session, access]);
+
   return (
-    <AuthCard title={mode === "in" ? "Sign in" : "Reset password"}>
+    <AuthCard title={mode === "in" ? "Sign in" : "Reset password"}
+      lead={mode === "in" ? "Use the email and password your administrator set up for you." : "We'll email you a link to set a new password."}>
       <form onSubmit={submit} className="stack">
         <div className="f"><label htmlFor="em">Email</label>
           <input id="em" className="inp" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
@@ -58,11 +82,11 @@ export function Login() {
               value={password} onChange={(e) => setPassword(e.target.value)} /></div>)}
         {err && <div className="err" role="alert">{err}</div>}
         {ok && <div className="ok">{ok}</div>}
-        <button className="btn pri" style={{ width: "100%", justifyContent: "center" }} disabled={busy}>
-          {busy ? "Please wait" : mode === "in" ? "Sign in" : "Send reset link"}
+        <button className="btn pri" style={{ width: "100%", justifyContent: "center" }} disabled={busy || entering}>
+          {busy || entering ? <><span className="busy" aria-hidden="true" />Please wait</> : mode === "in" ? "Sign in" : "Send reset link"}
         </button>
       </form>
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 14, fontSize: 12.5 }}>
+      <div className="panel-foot">
         {mode !== "in" ? <a href="#" onClick={(e) => { e.preventDefault(); setMode("in"); setErr(""); setOk(""); }}>Back to sign in</a>
           : <a href="#" onClick={(e) => { e.preventDefault(); setMode("reset"); setErr(""); }}>Forgot password?</a>}
         {mode === "in" && <span className="faint">Need an account? Ask an administrator.</span>}
