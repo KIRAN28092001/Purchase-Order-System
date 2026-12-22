@@ -418,3 +418,5 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 .pref{display:flex;gap:16px;align-items:flex-start;padding:14px 16px;border-bottom:1px solid var(--border)}
 .pref:last-child{border-bottom:0}
 .pref .pmain{flex:1}
+.pref .pchecks{display:flex;flex-direction:column;gap:6px;min-width:150px}
+.pref .pchecks .check{white-space:nowrap}

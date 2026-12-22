@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { handle } from "../../supabase/functions/documents/core.js";
+import { handle as sendEmails } from "../../supabase/functions/send-emails/core.js";
 
 const pdfLib = createRequire(import.meta.url)("pdf-lib");
 
@@ -44,6 +45,7 @@ const psql = (sql, vars = {}) => execFileSync("psql", ["-X", "-At", "-v", "ON_ER
 // storage policy by querying as the signed-in user.
 const STORE = path.join(path.dirname(DIST), "storage");
 const SERVICE = sign({ role: "service_role", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 86400 });
+const OUTBOX = [];
 const ENV = { url: `http://localhost:${PORT}`, anonKey: "local-test-anon", serviceKey: SERVICE };
 const objPath = (p) => decodeURIComponent(p).split("/").filter(Boolean);
 async function storage(req, res, url) {
@@ -101,6 +103,15 @@ http.createServer(async (req, res) => {
     return json(res, 404, { msg: "not faked: " + p });
   }
   if (url.pathname.startsWith("/storage/v1/object/")) return storage(req, res, url);
+  if (url.pathname === "/functions/v1/send-emails") {
+    // A fake mailbox in place of Gmail. The test reads it back from /__test/outbox.
+    const body = req.method === "POST" ? await readBuf(req) : undefined;
+    const env = { ...ENV, cronSecret: "e2e-cron-secret", from: "MCA Procurement <procurement@example.test>", smtpReady: true };
+    const r = await sendEmails(new Request(ENV.url + url.pathname, { method: req.method, headers: req.headers, body }), env,
+      { sendMail: async (m) => { OUTBOX.push(m); } });
+    res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
+  }
+  if (url.pathname === "/__test/outbox") return json(res, 200, OUTBOX);
   if (url.pathname === "/functions/v1/documents") {
     const body = req.method === "POST" ? await readBuf(req) : undefined;
     const r = await handle(new Request(ENV.url + url.pathname, { method: req.method, headers: req.headers, body }), ENV, pdfLib);

@@ -329,10 +329,13 @@ const listed = await page.locator(".nlist li").count();
 console.log("notifications listed", listed);
 await page.screenshot({ path: out("06s-notifications"), fullPage: true });
 await page.click(".tabs a:has-text('Settings')"); await page.waitForSelector(".pref");
-if (!(await page.locator("input[aria-label='Approvals']").isDisabled())) throw new Error("approvals can be turned off");
-await page.uncheck("input[aria-label='Reconciliation']"); await page.waitForSelector("text=Turned off");
+if (!(await page.locator("input[aria-label='Approvals in the app']").isDisabled())) throw new Error("approvals can be turned off");
+await page.uncheck("input[aria-label='Reconciliation in the app']"); await page.waitForSelector("text=Notifications turned off");
+await page.uncheck("input[aria-label='Budgets by email']"); await page.waitForSelector("text=Email turned off");
+await page.waitForSelector("h3:has-text('Email sending')");
 await page.reload(); await page.waitForSelector(".pref");
-if (await page.locator("input[aria-label='Reconciliation']").isChecked()) throw new Error("setting didn't stick");
+if (await page.locator("input[aria-label='Reconciliation in the app']").isChecked()) throw new Error("setting didn't stick");
+if (await page.locator("input[aria-label='Budgets by email']").isChecked()) throw new Error("email setting didn't stick");
 await page.screenshot({ path: out("06t-notification-settings"), fullPage: true });
 await page.click(".tabs a:has-text('Unread')");
 await page.click("button:has-text('Mark all read')"); await page.waitForSelector("text=You're all caught up.");
@@ -446,6 +449,19 @@ await page.screenshot({ path: out("19-mobile-notifications"), fullPage: true });
 console.log("mobile notifications overflow px", await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth));
 const overflow2 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 console.log("mobile project overflow px", overflow2);
+
+// Notification emails: the queued copies go out through the fake mailbox, once, with app links.
+const kick = (secret) => fetch(BASE + "/functions/v1/send-emails", { method: "POST", headers: { "x-cron-secret": secret } });
+if ((await kick("wrong")).status !== 401) throw new Error("send-emails accepted a wrong secret");
+let mailed = 0;
+for (let i = 0; i < 20; i++) { const r = await (await kick("e2e-cron-secret")).json(); mailed += r.sent; if (r.failed) throw new Error("emails failed"); if (!r.sent) break; }
+const outbox = await (await fetch(BASE + "/__test/outbox")).json();
+const appr = outbox.find((m) => m.subject === `Approval needed: ${poNo}`);
+if (!mailed || outbox.length !== mailed || !appr) throw new Error(`emails: sent ${mailed}, outbox ${outbox.length}`);
+if (!appr.text.includes("/purchase-orders/") || !appr.html.includes("Open in MCA Procurement")) throw new Error("email has no link to the PO");
+if ((await (await kick("e2e-cron-secret")).json()).sent !== 0) throw new Error("emails sent twice");
+console.log("emails sent", mailed, "to", [...new Set(outbox.map((m) => m.to))].length, "people");
+step("notification emails sent once, with links");
 
 console.log("ERRORS", errors.length ? errors : "none");
 await browser.close();

@@ -20,6 +20,8 @@ The procurement database runs in its own Supabase project, separate from the MCA
 | `20261229000100_reporting` | Read-only report functions `report_projects`, `report_vendors`, `report_cost_codes`, `report_po_register`, `report_ap_aging`, `report_payments` and `report_monthly`, a per-person limit on report requests, and `log_report_export` |
 | `20261229000200_search_path` | Pins the search path on `rev_code` and `report_check_dates` |
 | `20261230000100_notifications` | Notification settings per person (`notification_prefs`, `set_notification_pref`), `mark_all_notifications_read`, `notify` honoring the settings, and the daily `run_notification_reminders` job, scheduled with pg_cron where it is available |
+| `20261230000200_notification_email` | The email queue (`claim_notification_emails`, `finish_notification_emails` for the Edge Function only), email on or off per kind (`set_notification_email`), `notification_email_status` for administrators, and a pg_cron job that calls the `send-emails` function every 5 minutes |
+| `20261230000300_pg_net_schema` | Moves the pg_net extension from `public` to `extensions` where it was installed in `public` |
 
 The web app is in `web/` (see `web/README.md`). See the roadmap in `phase-1-architecture-assessment.md`.
 
@@ -32,6 +34,33 @@ supabase functions deploy documents --no-verify-jwt --project-ref <project ref>
 ```
 
 It uses the `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` values Supabase provides to every function. Nobody can write to the `procurement-docs` bucket directly. The function reads the file's first bytes and accepts only PDF, PNG, JPEG and WebP, whatever the browser says the file is. It also refuses PDFs that contain scripts or launch actions, since there is no malware scanner yet. It asks the database, as the signed-in user, whether they may attach that kind of file to that record, stores the file with the service key, and records its size and SHA-256.
+
+### Notification emails
+
+`supabase/functions/send-emails` sends the queued email copies through the same Gmail account Supabase Auth uses for sign-in emails. pg_cron calls it every 5 minutes, only while something is waiting, with a shared secret. Deploy it with JWT verification off:
+
+```bash
+supabase functions deploy send-emails --no-verify-jwt --project-ref <project ref>
+```
+
+It needs these function secrets (Edge Functions, Secrets in the dashboard):
+
+| Secret | Value |
+|---|---|
+| `SMTP_USER` | The Gmail address, the same as Authentication, SMTP settings, username |
+| `SMTP_PASS` | The Gmail app password, the same one saved in the Auth SMTP settings. Supabase doesn't show it again, so paste it here yourself |
+| `SMTP_HOST`, `SMTP_PORT` | `smtp.gmail.com` and `465`. Edge Functions can't connect out on port 587, which Auth uses |
+| `EMAIL_FROM` | For example `MCA Procurement <the Gmail address>` |
+| `EMAIL_CRON_SECRET` | A long random value |
+
+The database needs two Vault secrets so pg_cron can call the function, `send_emails_url` (`https://<project ref>.supabase.co/functions/v1/send-emails`) and `send_emails_secret` (the same value as `EMAIL_CRON_SECRET`):
+
+```sql
+select vault.create_secret('https://<project ref>.supabase.co/functions/v1/send-emails', 'send_emails_url');
+select vault.create_secret('<the same random value>', 'send_emails_secret');
+```
+
+Until `SMTP_PASS` is saved the function sends nothing and emails stay queued. Copies older than 2 days are dropped rather than sent late. Each copy is tried 3 times. Up to `email_batch_size` (20) go out per run. A regular Gmail account can send about 500 emails a day. Administrators see what was sent and the last error at the bottom of Notifications, Settings. To stop all notification emails, set `email_notifications_enabled` to `false`.
 
 ## Security settings to change in the Supabase dashboard
 
@@ -63,7 +92,7 @@ select id, 'administrator' from public.profiles where email = lower('<their emai
 - Documents: up to 15 MB (`document_max_mb`). What can be attached where: quotes and photos on a PO (`po.create`), delivery slips and photos on a receipt (`grn.create`), invoice scans on an invoice (`invoice.record`), proof of payment on a payment (`payment.record`), W-9s, insurance certificates and licenses on a vendor (`vendor.manage`). A document is visible to whoever can see its record. W-9s are visible only to `vendor.manage`. The uploader or anyone with the same permission can remove a document with a reason: it is hidden and the file is kept. PO PDFs can't be removed.
 - PO PDFs: one per approved revision, never overwritten. Company name, address, phone, email and PO terms come from Settings, Company (`company` and `po_terms` in `app_settings`). A PDF already stored keeps what it was made with.
 - Reports: each report needs `finance.view` and covers only projects where the person has it. Payables aging counts days past due on the company's today (`timezone`). A person can run `report_calls_per_minute` (60) report requests a minute. Export to CSV needs `report.export` (not Lead Estimator or Approver) and writes an `export` audit entry with the report, filters and row count. In the CSV, text starting with `=`, `+`, `-` or `@` gets a leading apostrophe so a spreadsheet doesn't run it.
-- Notifications: kinds are approvals, your POs, budgets, invoices and payables, reconciliation, vendor insurance and licenses, and other. Each person can turn any kind off except approvals. `run_notification_reminders` runs at 17:00 UTC (7:00 am Hawaii) as the pg_cron job `procurement-daily-reminders`. It reminds approvers when a PO has waited `approval_reminder_days` (2) at their level, then every 2 days. It sends people with `payment.record` a summary of approved invoices due within `payables_due_soon_days` (7) or past due, when the list changes and each Monday. It warns `vendor.manage` holders `vendor_expiry_warn_days` (30) before vendor insurance or a license expires, and again once it has. It tells the requester when an issued PO passes its required date and isn't fully received, then weekly. It deletes read notifications older than `notification_retention_days` (365). Every reminder has a dedupe key, so a second run the same day sends nothing. Email copies are queued (`email_status = 'pending'`); nothing sends them yet.
+- Notifications: kinds are approvals, your POs, budgets, invoices and payables, reconciliation, vendor insurance and licenses, and other. Each person can turn any kind off except approvals. `run_notification_reminders` runs at 17:00 UTC (7:00 am Hawaii) as the pg_cron job `procurement-daily-reminders`. It reminds approvers when a PO has waited `approval_reminder_days` (2) at their level, then every 2 days. It sends people with `payment.record` a summary of approved invoices due within `payables_due_soon_days` (7) or past due, when the list changes and each Monday. It warns `vendor.manage` holders `vendor_expiry_warn_days` (30) before vendor insurance or a license expires, and again once it has. It tells the requester when an issued PO passes its required date and isn't fully received, then weekly. It deletes read notifications older than `notification_retention_days` (365). Every reminder has a dedupe key, so a second run the same day sends nothing. Email copies are queued (`email_status = 'pending'`) and sent by the `send-emails` Edge Function, below.
 - Due dates come from the vendor's terms ("Net 30" is 30 days after the invoice date) unless one is entered.
 - Settings table: default tax percent, budget alert thresholds, time zone (`Pacific/Honolulu`).
 

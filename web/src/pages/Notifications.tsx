@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Shell } from "../components/Shell";
 import { Empty, ErrorBox, Loading, useToast } from "../components/ui";
+import { useAuth } from "../lib/auth";
 import { db, q, useLoad } from "../lib/data";
 import { fdatetime } from "../lib/format";
 import { errText, rpc } from "../lib/supabase";
@@ -11,7 +12,7 @@ type Note = { id: string; type: string; title: string; body: string | null; link
 // Kept in step with public.notification_category in the database.
 const CATEGORIES: { k: string; l: string; about: string; types: string[]; locked?: boolean }[] = [
   { k: "approvals", l: "Approvals", locked: true, types: ["po_approval_assigned", "budget_adjustment", "approval_reminder"],
-    about: "A PO or budget adjustment needs your decision, and a reminder when a PO has waited {appr} days. These can't be turned off." },
+    about: "A PO or budget adjustment needs your decision, and a reminder when a PO has waited {appr} days. These always show in the app." },
   { k: "my_pos", l: "Your POs", types: ["po_approve", "po_reject", "po_revision", "po_issued", "po_receipt", "po_return", "delivery_overdue"],
     about: "POs you requested: approved, rejected, sent back, issued, received, returned, or past the required date." },
   { k: "budgets", l: "Budgets", types: ["budget_alert", "budget_locked", "budget_adjustment_decided"],
@@ -92,9 +93,16 @@ function List({ unread }: { unread: boolean }) {
   </>;
 }
 
+type Pref = { category: string; in_app: boolean; email: boolean };
+type MailStatus = { enabled: boolean; waiting: number; sent_24h: number; failed_7d: number; last_sent: string | null; last_error: string | null };
+// Kinds where at least one notification sends an email copy (see the notify calls in the migrations).
+const EMAILS = new Set(["approvals", "my_pos", "budgets", "invoices", "vendors"]);
+
 function Settings() {
   const toast = useToast();
-  const { data, error, reload, setData } = useLoad(() => q<{ category: string; in_app: boolean }[]>(db.from("notification_prefs").select("category,in_app")), []);
+  const { can } = useAuth();
+  const { data, error, reload, setData } = useLoad(() => q<Pref[]>(db.from("notification_prefs").select("category,in_app,email")), []);
+  const mail = useLoad(async () => (can("settings.manage") ? rpc<MailStatus>("notification_email_status") : null), []).data;
   const days = useLoad(async () => {
     const rows = await q<{ key: string; value: unknown }[]>(db.from("app_settings").select("key,value")
       .in("key", ["approval_reminder_days", "payables_due_soon_days", "vendor_expiry_warn_days"]));
@@ -103,13 +111,14 @@ function Settings() {
   }, []).data || { appr: "2", due: "7", warn: "30" };
   const about = (t: string) => t.replace("{appr}", days.appr).replace("{due}", days.due).replace("{warn}", days.warn);
   const [busy, setBusy] = useState("");
-  const on = (k: string) => data?.find((p) => p.category === k)?.in_app ?? true;
-  const set = async (k: string, v: boolean) => {
-    const put = (x: boolean) => setData((cur) => [...(cur || []).filter((p) => p.category !== k), { category: k, in_app: x }]);
+  const pref = (k: string): Pref => data?.find((p) => p.category === k) || { category: k, in_app: true, email: true };
+  const set = async (k: string, field: "in_app" | "email", v: boolean) => {
+    const put = (x: boolean) => setData((cur) => [...(cur || []).filter((p) => p.category !== k), { ...pref(k), [field]: x }]);
     setBusy(k); put(v);
     try {
-      await rpc("set_notification_pref", { p_category: k, p_in_app: v });
-      toast(v ? "Turned on" : "Turned off");
+      if (field === "in_app") await rpc("set_notification_pref", { p_category: k, p_in_app: v });
+      else await rpc("set_notification_email", { p_category: k, p_email: v });
+      toast(`${field === "email" ? "Email" : "Notifications"} turned ${v ? "on" : "off"}`);
     } catch (e) { put(!v); toast(errText(e)); } finally { setBusy(""); }
   };
   if (error) return <ErrorBox msg={error} retry={reload} />;
@@ -117,16 +126,36 @@ function Settings() {
   return <>
     <div className="card">
       <div className="card-h"><h3>What you're told about</h3></div>
-      {CATEGORIES.map((c) => (
-        <div key={c.k} className="pref">
-          <div className="pmain"><b style={{ fontWeight: 600 }}>{c.l}</b><div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{about(c.about)}</div></div>
-          <label className="check" style={{ whiteSpace: "nowrap" }}>
-            <input type="checkbox" aria-label={c.l} checked={c.locked ? true : on(c.k)} disabled={c.locked || busy === c.k}
-              onChange={(e) => set(c.k, e.target.checked)} /> {c.locked ? "Always on" : on(c.k) ? "On" : "Off"}</label>
-        </div>))}
+      {CATEGORIES.map((c) => {
+        const p = pref(c.k);
+        return (
+          <div key={c.k} className="pref">
+            <div className="pmain"><b style={{ fontWeight: 600 }}>{c.l}</b><div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{about(c.about)}</div></div>
+            <div className="pchecks">
+              <label className="check">
+                <input type="checkbox" aria-label={`${c.l} in the app`} checked={c.locked ? true : p.in_app} disabled={c.locked || busy === c.k}
+                  onChange={(e) => set(c.k, "in_app", e.target.checked)} /> {c.locked ? "Always in the app" : "In the app"}</label>
+              {EMAILS.has(c.k) ? <label className="check">
+                <input type="checkbox" aria-label={`${c.l} by email`} checked={p.in_app && p.email} disabled={!p.in_app || busy === c.k}
+                  onChange={(e) => set(c.k, "email", e.target.checked)} /> Email</label>
+                : <span className="faint" style={{ fontSize: 12.5 }}>No emails</span>}
+            </div>
+          </div>);
+      })}
     </div>
     <p className="faint" style={{ fontSize: 12.5, marginTop: 12 }}>
-      Turning a kind off stops new ones, including email copies once email is set up. Approvals and budget adjustments waiting for you also show
-      on <Link to="/approvals">Approvals</Link>.</p>
+      Emails come from the MCA Procurement Gmail account. Turning a kind off in the app stops its emails too. Approvals and budget
+      adjustments waiting for you also show on <Link to="/approvals">Approvals</Link>.</p>
+    {mail && <div className="card" style={{ marginTop: 16 }}>
+      <div className="card-h"><h3>Email sending</h3><span className="faint" style={{ fontSize: 12.5 }}>Administrators only</span></div>
+      <div className="card-b" style={{ fontSize: 13.5 }}>
+        {!mail.enabled ? <p style={{ margin: 0 }}>Email copies are turned off in settings (<code>email_notifications_enabled</code>).</p> : <>
+          <p style={{ margin: "0 0 6px" }}>{mail.sent_24h} sent in the last day{mail.last_sent ? `, last at ${fdatetime(mail.last_sent)}` : ""}. {mail.waiting} waiting to go out.
+            {mail.failed_7d > 0 && ` ${mail.failed_7d} failed this week.`}</p>
+          {mail.waiting > 0 && !mail.last_sent && <p className="muted" style={{ margin: "0 0 6px" }}>Nothing has been sent yet. If this stays, check that the Gmail app password is saved as the SMTP_PASS secret of the send-emails function.</p>}
+          {mail.last_error && <p className="muted" style={{ margin: 0 }}>Last error: {mail.last_error}</p>}
+        </>}
+      </div>
+    </div>}
   </>;
 }
