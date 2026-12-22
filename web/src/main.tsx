@@ -1,8 +1,12 @@
 import { lazy, StrictMode, Suspense, useEffect, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Navigate, Route, Routes, unstable_HistoryRouter as HistoryRouter } from "react-router-dom";
-import "@fontsource-variable/geist";
-import "@fontsource-variable/geist-mono";
+import "@fontsource-variable/fraunces/full.css";
+import "@fontsource-variable/fraunces/full-italic.css";
+import "@fontsource-variable/schibsted-grotesk";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "@fontsource/ibm-plex-mono/600.css";
 import "./styles.css";
 import "./theme.css";
 import { history, loginHeld } from "./lib/motion";
