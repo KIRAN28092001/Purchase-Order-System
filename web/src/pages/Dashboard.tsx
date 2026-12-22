@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { Shell } from "../components/Shell";
 import { POTable } from "../components/POTable";
-import { ErrorBox, Icon, Kpi, Loading, Meter } from "../components/ui";
+import { MiniCoverage } from "../components/Theatre";
+import { ErrorBox, Icon, Kpi, Loading } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { db, q, useLoad, type PoSummary, type ProjectSummary } from "../lib/data";
 import { centsOf, fmtCents, money } from "../lib/money";
@@ -41,20 +42,19 @@ export function Dashboard() {
         </div>
         <div className="grid g-7-5" style={{ marginBottom: 16 }}>
           <div className="card">
-            <div className="card-h"><h3>Projects</h3><div className="acts"><Link to="/projects" className="btn sm ghost">All projects</Link></div></div>
+            <div className="card-h"><h3>Projects</h3><div className="acts"><span className="cov-key" aria-hidden="true"><i className="c1" />Committed <i className="c2" />Pending</span><Link to="/projects" className="btn sm ghost">All projects</Link></div></div>
             {data.projects.length === 0 ? <div className="empty">No active projects you can see.</div> : (
               <div className="tw"><table className="t cards">
                 <thead><tr><th>Job</th><th>Project</th><th className="r">Contract</th><th className="r">Committed</th><th>Of contract</th></tr></thead>
                 <tbody>{data.projects.map((p) => {
                   const c = centsOf(p.contract_value);
-                  const pct = c > 0n ? Number((centsOf(p.committed_amount) * 10000n) / c) / 10000 : 0;
                   return (
                     <tr key={p.id}>
                       <td data-l="Job"><Link className="idlink" to={`/projects/${p.id}`}>{p.job_number}</Link></td>
                       <td data-l="Project" className="desc">{p.name}</td>
                       <td data-l="Contract" className="r num">{money(p.contract_value, false)}</td>
                       <td data-l="Committed" className="r num">{money(p.committed_amount, false)}</td>
-                      <td data-l="Of contract" style={{ minWidth: 140 }}>{c > 0n ? <Meter pct={pct} /> : <span className="faint">No contract value</span>}</td>
+                      <td data-l="Of contract" style={{ minWidth: 160 }}>{c > 0n ? <MiniCoverage contract={Number(c) / 100} committed={Number(centsOf(p.committed_amount)) / 100} pending={Number(p.pending_amount) || 0} /> : <span className="faint">No contract value</span>}</td>
                     </tr>);
                 })}</tbody>
               </table></div>)}

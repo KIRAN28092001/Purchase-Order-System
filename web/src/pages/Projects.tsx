@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Shell } from "../components/Shell";
+import { Coverage } from "../components/Theatre";
 import { POTable } from "../components/POTable";
 import { BudgetCard } from "../components/Budget";
-import { Badge, Empty, ErrorBox, Field, Icon, Loading, Meter, Modal, Stat, useToast } from "../components/ui";
+import { Badge, Empty, ErrorBox, Field, Icon, Loading, Modal, Stat, useToast } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { db, loadPeople, q, useLoad, type PoSummary, type Profile, type Project, type ProjectSummary } from "../lib/data";
 import { fdate, personName } from "../lib/format";
@@ -126,7 +127,6 @@ export function ProjectPage() {
   const { proj, sum, pos, people } = data;
   const contract = centsOf(proj.contract_value);
   const committed = centsOf(sum.committed_amount);
-  const pct = contract > 0n ? Number((committed * 10000n) / contract) / 10000 : 0;
   const isPM = proj.project_manager_id === access?.user_id;
 
   return (
@@ -141,7 +141,7 @@ export function ProjectPage() {
           {can("po.create") && ["planning", "active"].includes(proj.status) && <Link className="btn pri" to={`/purchase-orders/new?project=${proj.id}`}><Icon n="plus" />New PO</Link>}
         </div>
       </div>
-      <div className="card strip strip6" style={{ marginBottom: 16 }}>
+      <div className="card strip strip6 ledger" style={{ marginBottom: 12 }}>
         <Stat l="Contract value" v={money(proj.contract_value, false)} />
         <Stat l="Committed" v={fmtCents(committed, false)} s={`${sum.po_count} POs`} />
         <Stat l="Pending approval" v={money(sum.pending_amount, false)} s={`${sum.review_count} in review`} />
@@ -149,7 +149,7 @@ export function ProjectPage() {
         <Stat l="Invoiced" v={can("finance.view") ? money(sum.invoiced_amount, false) : "Not shown"} s={can("finance.view") ? `${money(sum.received_amount, false)} received` : undefined} />
         <Stat l="Paid" v={can("finance.view") ? money(sum.paid_amount, false) : "Not shown"} />
       </div>
-      {contract > 0n && <div className="card card-b" style={{ marginBottom: 16 }}><div className="faint" style={{ fontSize: 12.5, marginBottom: 6 }}>Committed of contract value</div><Meter pct={pct} /></div>}
+      {contract > 0n && <div style={{ marginBottom: 16 }}><Coverage contract={Number(contract) / 100} committed={Number(committed) / 100} pending={Number(sum.pending_amount) || 0} /></div>}
       <div style={{ marginBottom: 16 }}><BudgetCard projectId={proj.id} jobNumber={proj.job_number} /></div>
       <div className="card">
         <div className="card-h"><h3>Purchase orders</h3></div>

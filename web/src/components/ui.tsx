@@ -62,7 +62,7 @@ export function Kpi({ l, v, s, color }: { l: string; v: string; s?: string; colo
 }
 
 export function Stat({ l, v, s, bad }: { l: string; v: string; s?: string; bad?: boolean }) {
-  return <div><div className="l">{l}</div><div className="v num" style={bad ? { color: "var(--red)" } : undefined}>{v}</div>{s && <div className="s">{s}</div>}</div>;
+  return <div><div className="l">{l}</div><Figure v={v} className={`v num${bad ? " bad" : ""}`} />{s && <div className="s">{s}</div>}</div>;
 }
 
 export function Modal({ title, children, footer, onClose, wide }: {

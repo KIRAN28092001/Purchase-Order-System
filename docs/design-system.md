@@ -94,6 +94,17 @@ The sign-in stage (`web/src/components/orbit-scene.ts`) is a Three.js scene: an 
 - Phones and browsers without WebGL get an SVG orbit with the same idea.
 - The form works the moment the page loads. The scene never blocks it.
 
+## Financial visuals
+
+Every figure and bar reads the rows the page already loads. Nothing is estimated or projected.
+
+- **Ledger strips** on PO, project and vendor pages roll up to their values. On a PO, the received, invoiced and paid cells carry a thin bar showing their share of the committed amount.
+- **PO lifecycle** on the PO page runs Created, Submitted, Approved, Issued, Received, Invoiced, Paid and Closed. Each step takes its date from the PO's own fields or its audit history. A partial receipt shows a half-filled step, and the next step is ringed. A voided or rejected PO ends in a red step. Invoiced and paid amounts only show to people who could already see them.
+- **Contract coverage** on the project page is one bar: committed in solid blue, pending approval hatched, and the rest of the contract in gray. Over the contract, a red mark shows where the contract ends. Below 10%, the percent keeps one decimal, so a real commitment never reads as 0%.
+- **Dashboard projects** carry the same bar in a compact form.
+
+Committed and pending are told apart by texture as well as color, and each bar has a legend with exact amounts.
+
 ## Accessibility
 
 - Every animation stops with `prefers-reduced-motion`, and nothing is hidden to make way for one.
@@ -109,7 +120,7 @@ The sign-in stage (`web/src/components/orbit-scene.ts`) is a Three.js scene: an 
 | 2 | Design system: color, type, shape, motion tokens | Done |
 | 3 | Procurement orbit sign-in | Done |
 | 4 | Workspace transitions and shared elements | Done |
-| 5 | Financial visual theatre: rolling figures, ledger strips, budget and commitment bars, chart refinement, PO lifecycle timeline | Started: rolling KPI figures and ledger strips |
+| 5 | Financial visual theatre: rolling figures, ledger strips, commitment bars, PO lifecycle | Done |
 | 6 | Dashboard and project workspace compositions | Re-skinned. Compositions next |
 | 7 | PO list, PO detail and PO form | Re-skinned. Document treatment next |
 | 8 | Receiving, vendors, invoices, payments, approvals, reports, settings | Re-skinned |

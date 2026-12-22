@@ -362,3 +362,60 @@ table.t{font-size:13px}
   .ph h1{color:#000}.ph p{color:#333}
   .page > *,.grid > *{animation:none!important}
 }
+
+/* ---------- financial theatre ---------- */
+.v.bad{color:var(--red)}
+.strip .share{height:3px;margin-top:9px;background:#e9edf3;border-radius:2px;overflow:hidden;max-width:140px}
+.strip .share i{display:block;height:100%;background:var(--accent);border-radius:2px;transform-origin:left;animation:fill-in var(--d-entry) var(--e-out) backwards;animation-delay:.18s}
+.ledger>div:first-child .v{font-size:24px}
+
+.lifecycle{padding:18px 22px 16px;overflow-x:auto}
+.lifecycle ol{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(104px,1fr);min-width:max-content;width:100%}
+.lifecycle li{position:relative;display:flex;flex-direction:column;gap:3px;padding-top:22px;padding-right:10px;min-width:0}
+.lifecycle li::before{content:"";position:absolute;top:6px;left:12px;right:-2px;height:2px;background:#e4e8ef}
+.lifecycle li:last-child::before{display:none}
+.lifecycle li.done::before,.lifecycle li.part::before{background:linear-gradient(90deg,var(--accent),#5b8ff0);transform-origin:left;animation:fill-in var(--d-entry) var(--e-out) backwards;animation-delay:calc(var(--i) * 70ms + .1s)}
+.lifecycle .dot{position:absolute;top:0;left:0;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #cfd6e1;box-sizing:border-box;z-index:1}
+.lifecycle .done .dot{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 4px rgba(29,95,224,.12)}
+.lifecycle .part .dot{background:linear-gradient(90deg,var(--accent) 50%,#fff 50%);border-color:var(--accent)}
+.lifecycle .now .dot{border-color:var(--accent);box-shadow:0 0 0 4px rgba(29,95,224,.14);animation:pulse-ring 2.2s var(--e-ui) infinite}
+.lifecycle .end .dot{background:var(--red);border-color:var(--red)}
+.lifecycle .k{font-size:12.5px;font-weight:600;color:var(--text)}
+.lifecycle .todo .k{color:var(--text-3);font-weight:500}
+.lifecycle .now .k{color:var(--accent)}
+.lifecycle .end .k{color:var(--red)}
+.lifecycle .d{font-size:11.5px;color:var(--text-3);font-variant-numeric:tabular-nums;min-height:15px}
+.lifecycle .a{font-size:12px;color:var(--text-2)}
+@keyframes pulse-ring{0%,100%{box-shadow:0 0 0 4px rgba(29,95,224,.14)}50%{box-shadow:0 0 0 7px rgba(29,95,224,.05)}}
+
+.coverage{padding:18px 22px 20px}
+.cov-h{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-bottom:14px}
+.cov-h .l{font-size:10.5px;letter-spacing:.075em;text-transform:uppercase;color:var(--text-3);font-weight:600}
+.cov-big{font-size:30px;font-weight:600;letter-spacing:-.03em;margin-top:4px;color:var(--text)}
+.cov-big>span:last-child{font-size:13px;font-weight:500;letter-spacing:0;color:var(--text-2);margin-left:4px}
+.cov-legend{display:flex;gap:26px;margin:0;flex-wrap:wrap}
+.cov-legend dt{font-size:12px;color:var(--text-2);display:flex;align-items:center;gap:7px}
+.cov-legend dd{margin:3px 0 0 17px;font-size:15px;font-weight:600;color:var(--text)}
+.cov-legend dd.bad{color:var(--red)}
+.cov-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.cov-bar{position:relative;display:flex;gap:2px;height:12px}
+.cov-bar>i{display:block;height:100%;border-radius:4px;min-width:0;transform-origin:left;animation:fill-in var(--d-entry) var(--e-out) backwards}
+.cov-bar>i:nth-child(2){animation-delay:.12s}
+.cov-bar>i:nth-child(3){animation-delay:.24s}
+.c1{background:var(--accent)}
+.c2{background:repeating-linear-gradient(135deg,#8fb1f3 0 4px,#b9cff8 4px 8px)}
+.c0{background:#e6eaf0}
+.cov-bar .cap{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--red);border-radius:1px}
+@media (prefers-reduced-motion: reduce){
+  .lifecycle .now .dot{animation:none}
+  .lifecycle li::before,.strip .share i,.cov-bar>i{animation:none}
+}
+@media print{.coverage{break-inside:avoid}}
+.mini-cov{display:flex;align-items:center;gap:10px}
+.mini-cov .cov-bar{flex:1;height:6px;gap:2px}
+.mini-cov .cov-bar>i{border-radius:3px}
+.mini-cov .pct{font-size:12px;color:var(--text-2);min-width:34px;text-align:right}
+.mini-cov .pct.bad{color:var(--red)}
+.cov-key{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-3);margin-right:8px}
+.cov-key i{width:9px;height:9px;border-radius:2px;display:inline-block;margin-left:6px}
+@media (max-width:760px){.cov-key{display:none}}
