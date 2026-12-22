@@ -491,3 +491,28 @@ table.t{font-size:13px}
 .receipt .callout.blue{background:rgba(91,155,255,.1);color:#bcd3ff;border:1px solid rgba(91,155,255,.22)}
 .receipt .err{background:rgba(224,72,59,.14);color:#ffb4ad;border-color:rgba(224,72,59,.3)}
 @media print{.doc-card{border-top:0}.doc-no{background:none;color:inherit;padding:0}}
+
+/* ---------- remaining modules ---------- */
+.t tbody tr[data-s="on_hold"]{--st:#d98a00}
+.t tbody tr[data-s="late"]{--st:var(--red)}
+.t tbody tr[data-s="paid"]{--st:#127a47}
+/* Narrow columns keep their action buttons in view */
+.g-doc .t th,.g-doc .t td{padding-left:12px;padding-right:12px}
+.rcv-page .t td.desc{min-width:150px;max-width:240px}
+/* Vendor monograms */
+.mono-av{display:inline-grid;place-items:center;width:26px;height:26px;margin-right:10px;border-radius:7px;vertical-align:middle;
+  background:linear-gradient(135deg,var(--ink-800),var(--ink-950));color:var(--brass);font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.02em}
+.mono-av.lg{width:54px;height:54px;border-radius:14px;font-size:18px;margin:0;box-shadow:inset 0 0 0 1px var(--ink-line-2),0 10px 24px -10px rgba(0,0,0,.6)}
+.vhead{display:flex;align-items:center;gap:16px}
+/* Reports: filters and table sit on sheets */
+.rpt-filters{background:#fff;border:1px solid var(--border);border-radius:14px;padding:10px 12px;box-shadow:0 1px 2px rgba(10,19,34,.04);margin-bottom:10px}
+.page > .tw:has(> .rpt), .page div > .tw:has(> .rpt){background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 1px 2px rgba(10,19,34,.04)}
+.card .tw:has(> .rpt){border:0;box-shadow:none;border-radius:0}
+.rpt tbody td:first-child,.rpt thead th:first-child,.rpt tfoot td:first-child{position:sticky;left:0;z-index:2;background:#fff;box-shadow:1px 0 0 var(--border)}
+.rpt thead th:first-child{background:var(--sheet-2);z-index:3}
+.rpt tfoot td{background:var(--ink-900);color:#fff;font-weight:600;border:0}
+.rpt tfoot td:first-child{background:var(--ink-900);color:var(--brass);letter-spacing:.04em}
+@media (max-width:760px){.vhead .mono-av.lg{display:none}.rpt tbody td:first-child,.rpt tfoot td:first-child{position:static;box-shadow:none}}
+@media print{.rpt tfoot td{background:none;color:inherit}.mono-av{display:none}}
+.rcv-page{grid-template-columns:minmax(0,3fr) minmax(300px,1fr)}
+@media (max-width:1500px){.rcv-page{grid-template-columns:minmax(0,1fr)}}

@@ -116,6 +116,14 @@ Committed and pending are told apart by texture as well as color, and each bar h
 - **PO detail:** the revision card and the line items read as one document, with an ink top edge, the PO number in a mono tag and a heavier total. Approval levels sit on ink number tags.
 - **PO form:** step numbers are brass rings. The summary is a dark receipt with the total set large, and it stays in view while you scroll.
 
+## Other modules
+
+- **Invoices and payments:** rows get the same status edge as POs: amber on hold, blue approved, red past due, rejected or voided, green posted payments.
+- **Vendors:** each vendor has a two-letter monogram in brass on ink. The vendor page shows it large beside the name, under a "Vendor VND-1001" eyebrow.
+- **Receiving:** the waiting list and recent receipts stack in one column below 1500 px, so the Receive button never scrolls out of view.
+- **Reports:** filters and tables sit on white sheets. The first column stays put while you scroll a wide table sideways, and the total row is ink with a brass label.
+- **Approvals and settings** use the shared table, tab and card styles.
+
 ## Accessibility
 
 - Every animation stops with `prefers-reduced-motion`, and nothing is hidden to make way for one.
@@ -134,6 +142,6 @@ Committed and pending are told apart by texture as well as color, and each bar h
 | 5 | Financial visual theatre: rolling figures, ledger strips, commitment bars, PO lifecycle | Done |
 | 6 | Dashboard and project workspace compositions | Done |
 | 7 | PO list, PO detail and PO form | Done |
-| 8 | Receiving, vendors, invoices, payments, approvals, reports, settings | Re-skinned |
+| 8 | Receiving, vendors, invoices, payments, approvals, reports, settings | Done |
 | 9 | Performance, accessibility and responsive pass | Ongoing per phase |
 | 10 | Regression: the full browser test passes unchanged in what it checks | Passing |

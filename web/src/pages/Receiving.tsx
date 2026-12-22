@@ -27,7 +27,7 @@ export function ReceivingPage() {
     <Shell crumbs={[["Receiving"]]}>
       <div className="ph"><div><h1>Receiving</h1><p>Record deliveries and returns against approved POs. Receiving doesn't change PO totals.</p></div></div>
       {loading && !data ? <Loading /> : error || !data ? <ErrorBox msg={error || ""} retry={reload} /> : (
-        <div className="grid g-doc">
+        <div className="grid g-doc rcv-page">
           <div className="card">
             <div className="card-h"><h3>Waiting for delivery</h3></div>
             <div className="toolbar"><div className="search2"><Icon n="search" /><input placeholder="PO number, vendor, job" aria-label="Filter POs" value={text} onChange={(e) => setText(e.target.value)} /></div></div>

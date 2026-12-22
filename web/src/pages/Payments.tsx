@@ -61,7 +61,7 @@ export function PaymentsPage() {
             <div className="tw"><table className="t cards">
               <thead><tr><th>Number</th><th>Vendor</th><th>Paid on</th><th>Method</th><th className="r">Amount</th><th>Status</th></tr></thead>
               <tbody>{data.payments.map((x) => (
-                <tr key={x.id} style={{ opacity: x.status === "voided" ? 0.6 : 1 }}>
+                <tr key={x.id} data-s={x.status === "voided" ? "voided" : "paid"} style={{ opacity: x.status === "voided" ? 0.6 : 1 }}>
                   <td data-l="Number"><a href="#" className="idlink" onClick={(e) => { e.preventDefault(); setShowing(x); }}>{x.number}</a></td>
                   <td data-l="Vendor" className="desc">{x.vendors?.name}</td>
                   <td data-l="Paid on">{fdate(x.paid_on)}</td>
