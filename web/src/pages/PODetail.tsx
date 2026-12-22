@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Shell } from "../components/Shell";
-import { Badge, ErrorBox, Field, Icon, Loading, Modal, useToast } from "../components/ui";
+import { Badge, ErrorBox, Field, Icon, Modal, PageLoading, useToast } from "../components/ui";
 import { PoStatus } from "../components/POTable";
 import { ReceivingCard } from "../components/Receiving";
 import { PoBudgetCard } from "../components/Budget";
@@ -68,7 +68,7 @@ export function PODetailPage() {
       roles: Object.fromEntries(roles.map((r) => [r.id, r.name])), actions, history, lines, steps, receiving, receipts, rlines, invoicing, invoices, ilines, balances, recon };
   }, [id]);
 
-  if (loading && !data) return <Shell crumbs={[["Purchase Orders", "/purchase-orders"], ["Loading"]]}><Loading /></Shell>;
+  if (loading && !data) return <Shell crumbs={[["Purchase Orders", "/purchase-orders"], ["Loading"]]}><PageLoading /></Shell>;
   if (error || !data) return <Shell crumbs={[["Purchase Orders", "/purchase-orders"], ["Not found"]]}><ErrorBox msg={error || "PO not found, or you don't have access to it."} /></Shell>;
 
   const { po, sum, revs, project, vendor, people, codes, roles, actions, history } = data;

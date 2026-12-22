@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Shell } from "../components/Shell";
 import { DocumentsCard } from "../components/Documents";
 import { POTable } from "../components/POTable";
-import { Badge, Empty, ErrorBox, Field, Icon, Loading, Modal, Stat, useToast } from "../components/ui";
+import { Badge, Empty, ErrorBox, Field, Icon, Loading, Modal, PageLoading, Stat, useToast } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { db, loadPeople, q, useLoad, type PoSummary, type Vendor, type VendorSummary } from "../lib/data";
 import { fdate } from "../lib/format";
@@ -133,7 +133,7 @@ export function VendorPage() {
     return { vendor, sum, pos, tax: tax[0] || null, people };
   }, [id, manage]);
 
-  if (loading && !data) return <Shell crumbs={[["Vendors", "/vendors"], ["Loading"]]}><Loading /></Shell>;
+  if (loading && !data) return <Shell crumbs={[["Vendors", "/vendors"], ["Loading"]]}><PageLoading /></Shell>;
   if (error || !data) return <Shell crumbs={[["Vendors", "/vendors"], ["Not found"]]}><ErrorBox msg={error || "Vendor not found."} /></Shell>;
   const { vendor: v, sum, pos, tax } = data;
   const insExpired = tax?.insurance_expires_on && tax.insurance_expires_on < new Date().toISOString().slice(0, 10);

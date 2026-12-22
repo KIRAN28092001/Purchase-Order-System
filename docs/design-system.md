@@ -97,6 +97,10 @@ Before revealing the new screen, it waits up to about 0.4 s for that screen's da
 
 The first block under each page header (the tab bar, KPI strip or first card) overlaps the header's lower edge. It has its own transition layer, `page-lead`, which paints above the header's and moves with the page. Before, the header covered it for the length of the transition and it popped back at the end. On a tab change it holds still, like the header.
 
+The old screen fades out fast (about 220 ms, easing out so most of it is gone in the first 100 ms) and the new one starts about 85 ms in. The two never show through each other. Before, both stayed mostly visible at once for about a quarter of a second, and the headers read as a double image.
+
+A detail page (a PO, project or vendor) that is still loading keeps its header band, with placeholder bars for the title (`PageLoading` in `components/ui.tsx`). On the live site the data can take longer than the transition waits, and without the band the page flashed empty and then jumped.
+
 ## The sign-in film
 
 The sign-in screens show a 5-second film of a PO's three steps on site (`web/src/components/LoginFilm.tsx`): the PO is signed at a desk, the vendor loads a flatbed with lumber and steel, and a forklift unloads it. The files are in `web/public/login/`.

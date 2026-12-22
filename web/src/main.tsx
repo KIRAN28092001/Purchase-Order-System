@@ -12,7 +12,7 @@ import "./theme.css";
 import { history, loginHeld } from "./lib/motion";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { configured } from "./lib/supabase";
-import { Loading, ToastProvider } from "./components/ui";
+import { Loading, PageLoading, ToastProvider } from "./components/ui";
 import { Login, Pending, NotConfigured, SetPassword } from "./pages/Login";
 import { Dashboard } from "./pages/Dashboard";
 import { Shell } from "./components/Shell";
@@ -79,7 +79,7 @@ function App() {
       <ToastProvider>
         <Gate>
           <Prefetch />
-          <Suspense fallback={<Shell crumbs={[[""]]}><Loading /></Shell>}>
+          <Suspense fallback={<Shell crumbs={[[""]]}><PageLoading /></Shell>}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/projects" element={<ProjectsPage />} />
