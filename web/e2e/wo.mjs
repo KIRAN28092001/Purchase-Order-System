@@ -87,31 +87,23 @@ await field(line2, "Description").locator("input").fill("Mobilization");
 await line2.locator("select").selectOption({ index: 1 });
 await field(line2, "Unit price").locator("input").fill("750");
 await page.waitForSelector(".sum .tot:has-text('$16,920.00')");
-await page.screenshot({ path: out("w02-wo-form"), fullPage: true });
-await page.click("button:has-text('Save and send for signature')");
-await page.waitForSelector("h1:has-text('WO-24-117-0001')");
-await page.waitForSelector(".modal:has-text('Send WO-24-117-0001 for signature'):has-text('Upload the document to sign first')");
-await page.click(".modal button:has-text('Close')");
-step("work order WO-24-117-0001 saved for $16,920.00, can't go out without a document to sign");
-
-// The document the subcontractor signs: a two-page PDF. A file that isn't a working PDF is refused.
+// The document the subcontractor signs, a two-page PDF, picked on the form. Sending without one is refused.
 const src = await PDFDocument.create();
 const f = await src.embedFont(StandardFonts.Helvetica);
 for (const t of ["Subcontract agreement, page one", "Subcontract agreement, page two"]) src.addPage([612, 792]).drawText(t, { x: 72, y: 700, size: 16, font: f });
 fs.writeFileSync(`${SHOTS}/subcontract.pdf`, await src.save());
 fs.writeFileSync(`${SHOTS}/broken.pdf`, "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
-await page.click("button:has-text('Upload PDF')");
-await page.setInputFiles(".modal input[type=file]", `${SHOTS}/broken.pdf`);
-await page.click(".modal button:has-text('Attach')");
-await page.waitForSelector(".modal .err:has-text('damaged')");
-await page.setInputFiles(".modal input[type=file]", `${SHOTS}/subcontract.pdf`);
-await field(page.locator(".modal"), "Title").locator("input").fill("Tile subcontract");
-await page.click(".modal button:has-text('Attach')");
-await page.waitForSelector(".modal", { state: "detached" });
-await page.waitForSelector(".card:has-text('Document to sign') a:has-text('Tile subcontract')");
-await page.screenshot({ path: out("w02b-doc-to-sign"), fullPage: true });
-step("document to sign uploaded, a damaged PDF refused");
-await page.click("button:has-text('Send for signature')");
+await page.click("button:has-text('Save and send for signature')");
+await page.waitForSelector(".err:has-text('Add the document to sign')");
+must(sql("select count(*) from work_orders") === "0", "saved without a document to sign");
+await page.setInputFiles("#wo-sign-file", `${SHOTS}/subcontract.pdf`);
+await page.waitForSelector("section:has-text('Document to sign') li:has-text('subcontract.pdf'):has-text('uploads when you save')");
+await page.screenshot({ path: out("w02-wo-form"), fullPage: true });
+await page.click("button:has-text('Save and send for signature')");
+await page.waitForSelector("h1:has-text('WO-24-117-0001')");
+await page.waitForSelector(".modal:has-text('Send WO-24-117-0001 for signature'):has-text('subcontract.pdf attached')");
+must(sql("select count(*) from documents where category='signing_document' and status='active'") === "1", "the form's PDF wasn't uploaded");
+step("work order WO-24-117-0001 saved for $16,920.00 with its document to sign, picked on the form");
 
 // Sending is stopped: no W-9, insurance or license. The project manager is emailed.
 await page.click(".modal button:has-text('Send')");
@@ -122,6 +114,14 @@ await page.screenshot({ path: out("w03-send-blocked") });
 await page.click(".modal button:has-text('Close')");
 must(sql("select status from work_orders where wo_number='WO-24-117-0001'") === "draft", "blocked work order isn't a draft");
 must(sql("select count(*) from outbound_emails") === "0", "a blocked send queued a signing email");
+// Another PDF can be added on the work order page. A file that isn't a working PDF is refused.
+await page.waitForSelector(".card:has-text('Document to sign') a:has-text('subcontract.pdf')");
+await page.click("button:has-text('Upload PDF')");
+await page.setInputFiles(".modal input[type=file]", `${SHOTS}/broken.pdf`);
+await page.click(".modal button:has-text('Attach')");
+await page.waitForSelector(".modal .err:has-text('damaged')");
+await page.click(".modal button:has-text('Cancel')");
+await page.screenshot({ path: out("w02b-doc-to-sign"), fullPage: true });
 await kick();
 const alerts = (await outbox()).slice(before).filter((m) => /no active documentation/.test(m.subject));
 must(alerts.every((m) => m.text.includes("W-9 is missing")) && alerts.map((m) => m.to).sort().join() === "pm@example.test,vp@example.test",
@@ -192,7 +192,7 @@ await sp.goto(BASE + "/sign#" + token); await sp.reload();
 await sp.waitForSelector("h1:has-text('WO-24-117-0001')");
 await sp.waitForSelector("text=Supply and set 6x6 waterline tile");
 await sp.waitForSelector(".sum:has-text('$16,920.00')");
-await sp.waitForSelector(".signdocs li:has-text('Tile subcontract')");
+await sp.waitForSelector(".signdocs li:has-text('subcontract.pdf')");
 const [tab] = await Promise.all([sub.waitForEvent("page"), sp.click(".signdocs button:has-text('Open')")]);
 // Headless Chromium has no PDF viewer, so the file arrives as a download there.
 const [viewed, saved] = await Promise.all([

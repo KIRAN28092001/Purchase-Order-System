@@ -8,7 +8,7 @@ import { db, loadPeople, q, useLoad, type Compliance, type CostCode, type Profil
   type WorkOrderLine, type WorkOrderSummary } from "../lib/data";
 import { fdate, fdatetime, personName } from "../lib/format";
 import { calcLine, centsOf, fmtCents, money } from "../lib/money";
-import { errText, rpc } from "../lib/supabase";
+import { docsFn, errText, rpc } from "../lib/supabase";
 
 const GROUPS: [string, string, (w: WorkOrderSummary) => boolean][] = [
   ["all", "All", (w) => w.status !== "voided"],
@@ -97,11 +97,15 @@ export function WOFormPage() {
       q<Vendor[]>(db.from("vendors").select("*").eq("is_subcontractor", true).order("name")),
       q<CostCode[]>(db.from("cost_codes").select("*").order("sort_order").order("code")),
     ]);
-    let existing: { wo: WorkOrder; lines: WorkOrderLine[] } | null = null;
+    let existing: { wo: WorkOrder; lines: WorkOrderLine[]; docs: Doc[] } | null = null;
     if (id) {
       const wo = await q<WorkOrder>(db.from("work_orders").select("*").eq("id", id).single());
       if (!["draft", "declined"].includes(wo.status)) throw new Error("Only a draft or declined work order can be changed. Recall it first if it was sent.");
-      existing = { wo, lines: await q<WorkOrderLine[]>(db.from("work_order_lines").select("*").eq("wo_id", id).order("line_no")) };
+      const [exLines, docs] = await Promise.all([
+        q<WorkOrderLine[]>(db.from("work_order_lines").select("*").eq("wo_id", id).order("line_no")),
+        q<Doc[]>(db.from("documents").select("*").eq("entity_type", "work_order").eq("entity_id", id).eq("category", "signing_document").eq("status", "active").order("created_at")),
+      ]);
+      existing = { wo, lines: exLines, docs };
     }
     return { projects, vendors, codes, existing };
   }, [id]);
@@ -114,7 +118,8 @@ export function WOFormPage() {
   );
 }
 
-type FormData = { projects: Project[]; vendors: Vendor[]; codes: CostCode[]; existing: { wo: WorkOrder; lines: WorkOrderLine[] } | null };
+type FormData = { projects: Project[]; vendors: Vendor[]; codes: CostCode[]; existing: { wo: WorkOrder; lines: WorkOrderLine[]; docs: Doc[] } | null };
+const SIGN_MAX_MB = 15;
 
 function WOForm({ data, presetProject, presetVendor }: { data: FormData; presetProject: string; presetVendor: string }) {
   const nav = useNavigate();
@@ -136,6 +141,17 @@ function WOForm({ data, presetProject, presetVendor }: { data: FormData; presetP
     unit: l.unit, unit_price: num(l.unit_price), cost_code_id: l.cost_code_id })) : [blank()]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const addFiles = (list: FileList | null) => {
+    const picked = Array.from(list || []);
+    const bad = picked.find((f) => f.type !== "application/pdf" && !/\.pdf$/i.test(f.name));
+    if (bad) { setErr(`${bad.name} isn't a PDF. The document to sign must be a PDF.`); return; }
+    const big = picked.find((f) => f.size > SIGN_MAX_MB * 1024 * 1024);
+    if (big) { setErr(`${big.name} is over ${SIGN_MAX_MB} MB.`); return; }
+    setErr(""); setFiles((cur) => [...cur, ...picked.filter((f) => !cur.some((c) => c.name === f.name && c.size === f.size))]);
+    if (fileRef.current) fileRef.current.value = "";
+  };
   const [compFor, setCompFor] = useState<{ vendor: string; comp: Compliance } | null>(null);
   const comp = compFor?.vendor === vendorId ? compFor.comp : null;
 
@@ -171,6 +187,7 @@ function WOForm({ data, presetProject, presetVendor }: { data: FormData; presetP
   const save = async (thenSend: boolean) => {
     const bad = check();
     if (bad) { setErr(bad); return; }
+    if (thenSend && files.length === 0 && !(ex?.docs.length)) { setErr("Add the document to sign (a PDF) before sending."); return; }
     setBusy(true); setErr("");
     try {
       const r = await rpc<{ id: string; wo_number: string }>("save_work_order", {
@@ -178,6 +195,14 @@ function WOForm({ data, presetProject, presetVendor }: { data: FormData; presetP
         p_header: h, p_lines: lines.map((l) => ({ description: l.description, quantity: l.quantity.replace(/,/g, ""), unit: l.unit,
           unit_price: l.unit_price.replace(/,/g, "") || "0", cost_code_id: l.cost_code_id })),
         p_version: ex?.wo.version ?? null });
+      // Then the documents to sign. The work order is saved either way; a failed upload can be retried on its page.
+      let failed = "";
+      for (const file of files) {
+        const f = new window.FormData();
+        f.set("file", file); f.set("entity_type", "work_order"); f.set("entity_id", r.id); f.set("category", "signing_document");
+        try { await docsFn(f); } catch (e) { failed = `${file.name} wasn't uploaded: ${errText(e)}`; break; }
+      }
+      if (failed) { toast(`${r.wo_number} saved. ${failed}`, true); nav(`/work-orders/${r.id}`); return; }
       toast(`${r.wo_number} saved`);
       nav(`/work-orders/${r.id}${thenSend ? "?send=1" : ""}`);
     } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
@@ -243,6 +268,22 @@ function WOForm({ data, presetProject, presetVendor }: { data: FormData; presetP
               <Field label="Signer email" hint="The signing link goes here."><input className="inp" type="email" value={h.signer_email} maxLength={200} onChange={setHf("signer_email")} /></Field>
               <div />
               <Field label="Internal notes" className="span2" hint="Not printed and not sent."><textarea className="inp" value={h.notes} maxLength={2000} onChange={setHf("notes")} /></Field>
+            </div>
+          </section>
+          <section className="card fs">
+            <div className="card-h"><h2><span className="n">4</span>Document to sign</h2></div>
+            <div className="card-b">
+              <p className="faint" style={{ margin: "0 0 10px", fontSize: 13 }}>The PDF the subcontractor signs, such as the subcontract agreement. It is attached to the signing email,
+                and the signed copy is these pages with their signature added. Up to {SIGN_MAX_MB} MB each.</p>
+              {(ex?.docs.length || files.length) ? <ul className="list" style={{ marginBottom: 10 }}>
+                {ex?.docs.map((d) => <li key={d.id}><span className="docic" aria-hidden="true">PDF</span><div className="m"><div className="t1">{d.title || d.file_name}</div>
+                  <div className="t2">{fsize(d.size_bytes)} · already uploaded</div></div></li>)}
+                {files.map((f, i) => <li key={f.name + f.size}><span className="docic" aria-hidden="true">PDF</span><div className="m"><div className="t1">{f.name}</div>
+                  <div className="t2">{fsize(f.size)} · uploads when you save</div></div>
+                  <button type="button" className="btn sm ghost" onClick={() => setFiles(files.filter((_, j) => j !== i))}>Remove</button></li>)}
+              </ul> : null}
+              <input ref={fileRef} id="wo-sign-file" className="sr" type="file" accept="application/pdf,.pdf" multiple onChange={(e) => addFiles(e.target.files)} />
+              <label htmlFor="wo-sign-file" className="btn"><Icon n="plus" />{files.length || ex?.docs.length ? "Add another PDF" : "Choose PDF"}</label>
             </div>
           </section>
         </div>
