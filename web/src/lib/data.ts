@@ -15,11 +15,24 @@ export type Project = { id: string; job_number: string; name: string; client_nam
   status: string; contract_value: number; project_manager_id: string | null; start_date: string | null; end_date: string | null };
 export type ProjectSummary = Project & { po_count: number; committed_amount: number; pending_amount: number;
   draft_count: number; review_count: number;
-  received_amount: number; invoiced_amount: number; paid_amount: number };
+  received_amount: number; invoiced_amount: number; paid_amount: number; wo_count: number; wo_committed_amount: number };
 export type Vendor = { id: string; vendor_code: string; name: string; category: string | null; contact_name: string | null;
   phone: string | null; email: string | null; billing_address: string | null; payment_terms: string; is_active: boolean;
-  notes: string | null };
+  notes: string | null; is_subcontractor: boolean; trade: string | null };
 export type VendorSummary = Vendor & { po_count: number; committed_amount: number; pending_amount: number; project_count: number };
+
+export type WorkOrder = { id: string; wo_number: string; project_id: string; vendor_id: string; status: string; title: string;
+  scope_of_work: string | null; start_date: string | null; completion_date: string | null; payment_terms: string | null;
+  retainage_percent: number; site_contact: string | null; notes: string | null; signer_name: string | null; signer_email: string | null;
+  total: number; version: number; created_by: string; created_at: string; sent_at: string | null; sent_by: string | null;
+  signed_at: string | null; completed_at: string | null; voided_at: string | null; void_reason: string | null };
+export type WorkOrderLine = { id: string; wo_id: string; line_no: number; description: string; quantity: number; unit: string;
+  unit_price: number; line_total: number; cost_code_id: string };
+export type WorkOrderSummary = { id: string; wo_number: string; project_id: string; job_number: string; project_name: string;
+  vendor_id: string; vendor_name: string; trade: string | null; status: string; title: string; total: number; start_date: string | null;
+  completion_date: string | null; signer_name: string | null; signer_email: string | null; created_by: string; created_at: string;
+  sent_at: string | null; signed_at: string | null; updated_at: string };
+export type Compliance = { ok: boolean; items: { kind: string; label: string; status: "current" | "missing" | "expired" | "no_expiry"; expires_on: string | null }[] };
 export type CostCode = { id: string; code: string; name: string; sort_order: number; is_active: boolean };
 export type Department = { id: string; name: string; is_active: boolean };
 export type Revision = {

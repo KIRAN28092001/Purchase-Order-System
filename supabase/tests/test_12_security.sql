@@ -47,14 +47,14 @@ begin
   perform tests.eq((select string_agg(role_id || ':' || ps, E'\n' order by role_id) from (
       select role_id, string_agg(permission_key, ',' order by permission_key) ps from public.role_permissions group by role_id) x),
     $m$accounting:audit.view,finance.view,invoice.record,payment.record,po.close,reconcile.resolve,report.export,vendor.manage
-administrator:audit.view,budget.edit,finance.view,grn.create,grn.return,invoice.record,numbering.configure,payment.record,po.approve,po.close,po.create,po.edit,po.issue,po.revise,po.submit,po.void,project.manage,reconcile.resolve,report.export,settings.manage,users.manage,vendor.manage
+administrator:audit.view,budget.edit,finance.view,grn.create,grn.return,invoice.record,numbering.configure,payment.record,po.approve,po.close,po.create,po.edit,po.issue,po.revise,po.submit,po.void,project.manage,reconcile.resolve,report.export,settings.manage,users.manage,vendor.manage,wo.create,wo.send
 approver:finance.view,po.approve
 junior_estimator:po.create,po.edit,po.submit
 lead_estimator:finance.view,po.create,po.edit,po.submit
 president:audit.view,budget.edit,finance.view,po.approve,po.void,report.export
-procurement_manager:audit.view,finance.view,grn.create,grn.return,numbering.configure,po.approve,po.close,po.create,po.edit,po.issue,po.revise,po.submit,po.void,report.export,vendor.manage
-project_coordinator:grn.create,grn.return,po.create,po.edit,po.submit
-project_manager:finance.view,grn.create,grn.return,po.approve,po.create,po.edit,po.issue,po.revise,po.submit,po.void,report.export
+procurement_manager:audit.view,finance.view,grn.create,grn.return,numbering.configure,po.approve,po.close,po.create,po.edit,po.issue,po.revise,po.submit,po.void,report.export,vendor.manage,wo.create,wo.send
+project_coordinator:grn.create,grn.return,po.create,po.edit,po.submit,wo.create
+project_manager:finance.view,grn.create,grn.return,po.approve,po.create,po.edit,po.issue,po.revise,po.submit,po.void,report.export,wo.create,wo.send
 senior_management:audit.view,finance.view,po.approve,report.export
 vice_president:audit.view,budget.edit,finance.view,po.approve,po.void,report.export$m$, 'role permission matrix');
 end $$;

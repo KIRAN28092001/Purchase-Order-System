@@ -23,6 +23,7 @@ export const STATUS_LABEL: Record<string, string> = {
   revision_requested: "Revision Requested", on_hold: "On Hold", voided: "Voided",
   superseded: "Superseded", cancelled: "Cancelled", pending: "Pending", skipped: "Skipped",
   requested: "Requested", planning: "Planning", active: "Active", completed: "Completed",
+  sent: "Sent for signature", signed: "Signed", declined: "Declined",
 };
 
 export const STATUS_COLOR: Record<string, string> = {
@@ -30,6 +31,7 @@ export const STATUS_COLOR: Record<string, string> = {
   received: "green", closed: "dark", rejected: "red", revision_requested: "amber", on_hold: "amber",
   voided: "redo", superseded: "gray", cancelled: "gray", pending: "amber", skipped: "gray",
   requested: "amber", planning: "gray", active: "green", completed: "dark",
+  sent: "blue", signed: "green", declined: "red",
 };
 
 export const label = (s?: string | null) => (s ? STATUS_LABEL[s] || s : "");

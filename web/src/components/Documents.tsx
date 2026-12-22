@@ -5,8 +5,8 @@ import { db, q, useLoad, type Profile } from "../lib/data";
 import { fdate, personName, today } from "../lib/format";
 import { docsFn, errText, rpc, supabase } from "../lib/supabase";
 
-export type EntityType = "purchase_order" | "goods_receipt" | "vendor_invoice" | "payment" | "vendor";
-export type Category = "quote" | "po_pdf" | "delivery_slip" | "photo" | "invoice_scan" | "payment_proof" | "w9" | "insurance" | "license" | "other";
+export type EntityType = "purchase_order" | "goods_receipt" | "vendor_invoice" | "payment" | "vendor" | "work_order";
+export type Category = "quote" | "po_pdf" | "delivery_slip" | "photo" | "invoice_scan" | "payment_proof" | "w9" | "insurance" | "license" | "other" | "work_order_pdf";
 export type Doc = { id: string; entity_type: EntityType; entity_id: string; project_id: string | null; po_id: string | null;
   vendor_id: string | null; category: Category; title: string | null; file_name: string; mime_type: string; size_bytes: number;
   storage_path: string; po_revision_no: number | null; expires_on: string | null; status: string; uploaded_by: string | null;
@@ -16,6 +16,7 @@ export type Target = { entity_type: EntityType; entity_id: string; label: string
 export const CATEGORY: Record<Category, string> = {
   quote: "Vendor quote", po_pdf: "PO PDF", delivery_slip: "Delivery slip", photo: "Photo", invoice_scan: "Invoice scan",
   payment_proof: "Proof of payment", w9: "W-9", insurance: "Insurance certificate", license: "License", other: "Other",
+  work_order_pdf: "Signed work order",
 };
 // Same table as document_rule in the database, which is what actually decides.
 export const RULES: Record<EntityType, { perm: string; cats: Category[] }> = {
@@ -24,6 +25,7 @@ export const RULES: Record<EntityType, { perm: string; cats: Category[] }> = {
   vendor_invoice: { perm: "invoice.record", cats: ["invoice_scan", "other"] },
   payment: { perm: "payment.record", cats: ["payment_proof", "other"] },
   vendor: { perm: "vendor.manage", cats: ["w9", "insurance", "license", "other"] },
+  work_order: { perm: "wo.create", cats: ["quote", "photo", "other"] },
 };
 const EXPIRES: Category[] = ["insurance", "license", "w9"];
 const MAX_MB = 15;
@@ -72,7 +74,7 @@ export function DocumentsCard({ filter, targets, labels, people, reloadKey, titl
   }, [JSON.stringify(filter), reloadKey]);
   const docs = data || [];
   const allowed = targets.filter((t) => can(RULES[t.entity_type].perm));
-  const canRemove = (d: Doc) => d.category !== "po_pdf" && (d.uploaded_by === access?.user_id || can(RULES[d.entity_type].perm));
+  const canRemove = (d: Doc) => d.category !== "po_pdf" && d.category !== "work_order_pdf" && (d.uploaded_by === access?.user_id || can(RULES[d.entity_type].perm));
   const open = async (d: Doc) => { setErr(""); try { await openDoc(d.storage_path); } catch (e) { setErr(errText(e)); } };
   const expired = (d: Doc) => d.expires_on && d.expires_on < today();
 
@@ -87,7 +89,7 @@ export function DocumentsCard({ filter, targets, labels, people, reloadKey, titl
             <div className="m" style={{ minWidth: 0 }}>
               <div className="t1"><a href="#" className="idlink" onClick={(e) => { e.preventDefault(); open(d); }}>{d.title || d.file_name}</a></div>
               <div className="t2">{CATEGORY[d.category]}{labels[d.entity_id] && <> · {labels[d.entity_id]}</>} · {fsize(d.size_bytes)} ·{" "}
-                {d.category === "po_pdf" ? "made" : "added"} {fdate(d.created_at)}{d.uploaded_by && people[d.uploaded_by] && <> by {personName(people[d.uploaded_by])}</>}
+                {d.category === "po_pdf" || d.category === "work_order_pdf" ? "made" : "added"} {fdate(d.created_at)}{d.uploaded_by && people[d.uploaded_by] && <> by {personName(people[d.uploaded_by])}</>}
                 {d.expires_on && <> · expires {fdate(d.expires_on)}</>}</div>
             </div>
             {expired(d) && <Badge s="rejected" text="Expired" />}

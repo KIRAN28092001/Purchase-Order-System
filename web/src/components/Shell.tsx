@@ -7,7 +7,7 @@ import { rpc } from "../lib/supabase";
 import { Icon } from "./ui";
 
 // Phone bar order: the five most-used screens the user can see.
-const MOBILE = ["/", "/purchase-orders", "/approvals", "/receiving", "/invoices", "/payments", "/reconciliation", "/reports", "/projects", "/vendors", "/settings"];
+const MOBILE = ["/", "/purchase-orders", "/approvals", "/work-orders", "/receiving", "/invoices", "/payments", "/reconciliation", "/reports", "/projects", "/vendors", "/settings"];
 
 type Notification = { id: string; title: string; body: string | null; link: string | null; is_read: boolean; created_at: string };
 
@@ -59,6 +59,7 @@ export function Shell({ crumbs, children }: { crumbs: [string, string?][]; child
     ["/", "Dashboard", "grid", true],
     ["/projects", "Projects", "folder", true],
     ["/purchase-orders", "Purchase Orders", "file", true],
+    ["/work-orders", "Work Orders", "pen", true],
     ["/receiving", "Receiving", "truck", can("grn.create")],
     ["/invoices", "Invoices", "invoice", can("invoice.record") || can("reconcile.resolve") || can("finance.view")],
     ["/payments", "Payments", "pay", can("payment.record") || can("finance.view")],

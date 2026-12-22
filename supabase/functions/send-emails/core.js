@@ -1,4 +1,5 @@
-// Sends the notification emails the database has queued. Called every 5 minutes by pg_cron
+// Sends the notification emails the database has queued, and emails to people outside the
+// company (a work order to sign goes to the subcontractor). Called every 5 minutes by pg_cron
 // (public.kick_notification_emails) with the shared secret in the x-cron-secret header.
 // The mail transport is passed in, so tests can use a fake one.
 //
@@ -54,6 +55,29 @@ ${body ? `<p style="margin:0 0 16px;font-size:14px;line-height:1.5;white-space:p
   return { from, to: oneLine(n.to_email, 254), subject: title, text, html };
 }
 
+// A full link to the app's own site, nothing else.
+const okLink = (base, link) => typeof link === "string" && base.length > 8 && link.startsWith(base + "/") && /^https?:\/\/[^\s"'<>\\]+$/.test(link);
+
+// An email to someone outside the company. No notification settings footer: they have no account.
+export function buildOutboundEmail(e, from, base) {
+  const name = oneLine(e.to_name, 80);
+  const subject = oneLine(e.subject, 200);
+  const company = oneLine(e.company, 120) || "MCA Procurement";
+  const body = String(e.body ?? "").slice(0, 4000);
+  const link = okLink(String(base || "").replace(/\/+$/, ""), e.link) ? e.link : null;
+  const label = oneLine(e.link_label, 60) || "Open";
+  const text = [name ? `Hi ${name},` : "Hi,", "", ...(body ? [body] : []), ...(link ? ["", `${label}: ${link}`] : []), "", company].join("\n");
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;color:#18212f">
+<div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e3e6eb;border-radius:10px;padding:24px">
+<p style="margin:0 0 12px;font-size:14px;color:#5b6676">${name ? `Hi ${esc(name)},` : "Hi,"}</p>
+${body ? `<p style="margin:0 0 16px;font-size:14px;line-height:1.5;white-space:pre-line">${esc(body)}</p>` : ""}
+${link ? `<p style="margin:16px 0"><a href="${esc(link)}" style="display:inline-block;background:#2457c5;color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:7px;font-size:14px">${esc(label)}</a></p>` : ""}
+</div>
+<p style="max-width:560px;margin:12px auto 0;font-size:12px;color:#8a94a3">${esc(company)}</p>
+</body></html>`;
+  return { from, to: oneLine(e.to_email, 254), subject, text, html };
+}
+
 export async function handle(req, env, lib) {
   if (req.method !== "POST") return json(405, { error: "POST only" });
   if (!sameSecret(req.headers.get("x-cron-secret") || "", env.cronSecret || "")) return json(401, { error: "Not allowed" });
@@ -72,5 +96,21 @@ export async function handle(req, env, lib) {
     }
   }
   if (batch.length) await rpc(env, "finish_notification_emails", { p_sent: sent, p_failed: failed });
-  return json(200, { sent: sent.length, failed: failed.length });
+
+  // Emails to subcontractors. The link must point at the app's own site.
+  const out = (await rpc(env, "claim_outbound_emails", {})) || [];
+  const oSent = [], oFailed = [];
+  for (const e of out) {
+    try {
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e.to_email || "")) throw new Error("No valid email address");
+      const base = String(e.app_url || "").replace(/\/+$/, "");
+      if (e.link && !okLink(base, e.link)) throw new Error("The link isn't to this app");
+      await lib.sendMail(buildOutboundEmail(e, env.from, base));
+      oSent.push(e.id);
+    } catch (err) {
+      oFailed.push({ id: e.id, error: oneLine(err?.message || err, 300) });
+    }
+  }
+  if (out.length) await rpc(env, "finish_outbound_emails", { p_sent: oSent, p_failed: oFailed });
+  return json(200, { sent: sent.length + oSent.length, failed: failed.length + oFailed.length });
 }

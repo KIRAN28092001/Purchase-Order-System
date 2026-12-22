@@ -5,7 +5,8 @@ import { DocumentsCard } from "../components/Documents";
 import { POTable } from "../components/POTable";
 import { Badge, Empty, ErrorBox, Field, Icon, Loading, Modal, PageLoading, Stat, useToast } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { db, loadPeople, q, useLoad, type PoSummary, type Vendor, type VendorSummary } from "../lib/data";
+import { db, loadPeople, q, useLoad, type Compliance, type PoSummary, type Vendor, type VendorSummary, type WorkOrderSummary } from "../lib/data";
+import { ComplianceCard, WOTable } from "./WorkOrders";
 import { fdate } from "../lib/format";
 import { money } from "../lib/money";
 import { errText, rpc } from "../lib/supabase";
@@ -16,11 +17,12 @@ export function VendorsPage() {
   const { can } = useAuth();
   const [text, setText] = useState("");
   const [showInactive, setShowInactive] = useState(false);
+  const [subsOnly, setSubsOnly] = useState(false);
   const [adding, setAdding] = useState(false);
   const { data, error, loading, reload } = useLoad(() => q<VendorSummary[]>(db.from("vendor_summary").select("*").order("name")), []);
   const t = text.trim().toLowerCase();
-  const rows = (data || []).filter((v) => (showInactive || v.is_active)
-    && (!t || [v.name, v.vendor_code, v.category, v.contact_name].some((x) => (x || "").toLowerCase().includes(t))));
+  const rows = (data || []).filter((v) => (showInactive || v.is_active) && (!subsOnly || v.is_subcontractor)
+    && (!t || [v.name, v.vendor_code, v.category, v.contact_name, v.trade].some((x) => (x || "").toLowerCase().includes(t))));
   return (
     <Shell crumbs={[["Vendors"]]}>
       <div className="ph">
@@ -30,6 +32,7 @@ export function VendorsPage() {
       <div className="card">
         <div className="toolbar">
           <div className="search2"><Icon n="search" /><input placeholder="Name, code, category, contact" aria-label="Filter vendors" value={text} onChange={(e) => setText(e.target.value)} /></div>
+          <label className="check"><input type="checkbox" checked={subsOnly} onChange={(e) => setSubsOnly(e.target.checked)} /> Subcontractors only</label>
           <label className="check"><input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} /> Show inactive</label>
         </div>
         {loading && !data ? <Loading /> : error ? <div className="card-b"><ErrorBox msg={error} retry={reload} /></div> : rows.length === 0 ? <Empty>No vendors found.</Empty> : (
@@ -38,8 +41,8 @@ export function VendorsPage() {
             <tbody>{rows.map((v) => (
               <tr key={v.id}>
                 <td data-l="Code"><Link className="idlink" to={`/vendors/${v.id}`}>{v.vendor_code}</Link></td>
-                <td data-l="Vendor" className="desc"><span className="mono-av" aria-hidden="true">{initials(v.name)}</span>{v.name} {!v.is_active && <Badge s="voided" text="Inactive" />}</td>
-                <td data-l="Category">{v.category}</td>
+                <td data-l="Vendor" className="desc"><span className="mono-av" aria-hidden="true">{initials(v.name)}</span>{v.name} {v.is_subcontractor && <Badge s="sent" text="Subcontractor" />} {!v.is_active && <Badge s="voided" text="Inactive" />}</td>
+                <td data-l="Category">{v.category}{v.trade && <div className="faint" style={{ fontSize: 12 }}>{v.trade}</div>}</td>
                 <td data-l="Contact">{v.contact_name}{v.phone && <div className="faint" style={{ fontSize: 12 }}>{v.phone}</div>}</td>
                 <td data-l="Terms">{v.payment_terms}</td>
                 <td data-l="POs" className="r num">{v.po_count}</td>
@@ -120,17 +123,19 @@ function TaxForm({ vendor, tax, onClose, onSaved }: { vendor: Vendor; tax: TaxIn
 export function VendorPage() {
   const { id = "" } = useParams();
   const { can } = useAuth();
-  const [editing, setEditing] = useState<"vendor" | "tax" | null>(null);
+  const [editing, setEditing] = useState<"vendor" | "tax" | "sub" | null>(null);
   const manage = can("vendor.manage");
   const { data, error, loading, reload } = useLoad(async () => {
-    const [vendor, sum, pos, tax, people] = await Promise.all([
+    const [vendor, sum, pos, tax, people, wos, comp] = await Promise.all([
       q<Vendor>(db.from("vendors").select("*").eq("id", id).single()),
       q<VendorSummary>(db.from("vendor_summary").select("*").eq("id", id).single()),
       q<PoSummary[]>(db.from("po_summary").select("*").eq("vendor_id", id).order("created_at", { ascending: false })),
       manage ? q<TaxInfo[]>(db.from("vendor_tax_info").select("*").eq("vendor_id", id)) : Promise.resolve([] as TaxInfo[]),
       loadPeople(),
+      q<WorkOrderSummary[]>(db.from("work_order_summary").select("*").eq("vendor_id", id).order("created_at", { ascending: false })),
+      rpc<Compliance>("vendor_compliance", { p_vendor: id }),
     ]);
-    return { vendor, sum, pos, tax: tax[0] || null, people };
+    return { vendor, sum, pos, tax: tax[0] || null, people, wos, comp };
   }, [id, manage]);
 
   if (loading && !data) return <Shell crumbs={[["Vendors", "/vendors"], ["Loading"]]}><PageLoading /></Shell>;
@@ -140,8 +145,10 @@ export function VendorPage() {
   return (
     <Shell crumbs={[["Vendors", "/vendors"], [v.name]]}>
       <div className="ph">
-        <div className="vhead"><span className="mono-av lg" aria-hidden="true">{initials(v.name)}</span><div><div className="eyebrow num">Vendor {v.vendor_code}</div><h1>{v.name}</h1><p>{v.category || "No category"} {!v.is_active && <Badge s="voided" text="Inactive" />}</p></div></div>
-        {manage && <div className="acts"><button className="btn" onClick={() => setEditing("tax")}>Tax and insurance</button><button className="btn" onClick={() => setEditing("vendor")}>Edit vendor</button></div>}
+        <div className="vhead"><span className="mono-av lg" aria-hidden="true">{initials(v.name)}</span><div><div className="eyebrow num">Vendor {v.vendor_code}</div><h1>{v.name}</h1><p>{v.category || "No category"} {v.is_subcontractor && <Badge s="sent" text={v.trade ? `Subcontractor · ${v.trade}` : "Subcontractor"} />} {!v.is_active && <Badge s="voided" text="Inactive" />}</p></div></div>
+        {(manage || (v.is_subcontractor && v.is_active && can("wo.create"))) && <div className="acts">
+          {v.is_subcontractor && v.is_active && can("wo.create") && <Link className="btn pri" to={`/work-orders/new?vendor=${v.id}`}><Icon n="plus" />New work order</Link>}
+          {manage && <><button className="btn" onClick={() => setEditing("sub")}>Subcontractor</button><button className="btn" onClick={() => setEditing("tax")}>Tax and insurance</button><button className="btn" onClick={() => setEditing("vendor")}>Edit vendor</button></>}</div>}
       </div>
       <div className="card strip strip6 ledger" style={{ marginBottom: 16 }}>
         <Stat l="Committed" v={money(sum.committed_amount, false)} />
@@ -163,12 +170,43 @@ export function VendorPage() {
           </dl>
         </div></div>
       </div>
+      {(v.is_subcontractor || data.wos.length > 0) && <div className="grid g-7-5" style={{ marginTop: 16 }}>
+        <div className="card"><div className="card-h"><h2>Work orders</h2></div><WOTable rows={data.wos} showSub={false} empty="No work orders with this subcontractor on projects you can see." /></div>
+        <ComplianceCard vendor={v} comp={data.comp} link={false} />
+      </div>}
       <div style={{ marginTop: 16 }}><DocumentsCard filter={{ entity_type: "vendor", entity_id: v.id }} people={data.people} labels={{}}
         targets={[{ entity_type: "vendor", entity_id: v.id, label: v.name }]}
         note={manage ? "W-9s are visible only to people who manage vendors. Insurance certificates and licenses are visible to everyone." : undefined} /></div>
       {editing === "vendor" && <VendorForm vendor={v} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+      {editing === "sub" && <SubForm vendor={v} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
       {editing === "tax" && <TaxForm vendor={v} tax={tax} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
     </Shell>
+  );
+}
+
+function SubForm({ vendor, onClose, onSaved }: { vendor: Vendor; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const [isSub, setIsSub] = useState(vendor.is_subcontractor);
+  const [trade, setTrade] = useState(vendor.trade || "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const save = async () => {
+    setBusy(true); setErr("");
+    try {
+      await rpc("set_vendor_subcontractor", { p_vendor: vendor.id, p_is_sub: isSub, p_trade: trade.trim() || null });
+      toast(isSub ? "Marked as a subcontractor" : "No longer a subcontractor"); onSaved();
+    } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={`${vendor.name} as a subcontractor`} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy} onClick={save}>{busy ? "Saving" : "Save"}</button></>}>
+      <p className="muted" style={{ marginTop: 0 }}>Subcontractors can be given work orders. Before one is sent, they need a W-9, an insurance certificate and a license on file, none expired. Add those under Documents with their expiry dates.</p>
+      <div className="stack">
+        <label className="check"><input type="checkbox" checked={isSub} onChange={(e) => setIsSub(e.target.checked)} /> This vendor is a subcontractor</label>
+        <Field label="Trade" hint="For example Plaster, Electrical, Tile"><input className="inp" value={trade} maxLength={80} onChange={(e) => setTrade(e.target.value)} /></Field>
+      </div>
+      {err && <div className="err" role="alert" style={{ marginTop: 12 }}>{err}</div>}
+    </Modal>
   );
 }
 
