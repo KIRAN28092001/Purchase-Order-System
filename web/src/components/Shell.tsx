@@ -16,6 +16,7 @@ export function Shell({ crumbs, children }: { crumbs: [string, string?][]; child
   const nav = useNavigate();
   const [queue, setQueue] = useState(0);
   const [notes, setNotes] = useState<Notification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [open, setOpen] = useState<"n" | "u" | null>(null);
   const [search, setSearch] = useState("");
 
@@ -24,28 +25,34 @@ export function Shell({ crumbs, children }: { crumbs: [string, string?][]; child
     const load = async () => {
       try {
         const ids = await rpc<string[]>("my_approval_queue");
-        const n = await q<Notification[]>(db.from("notifications").select("id,title,body,link,is_read,created_at")
-          .order("created_at", { ascending: false }).limit(30));
-        if (live) { setQueue(ids.length); setNotes(n); }
+        const [n, c] = await Promise.all([
+          q<Notification[]>(db.from("notifications").select("id,title,body,link,is_read,created_at")
+            .order("created_at", { ascending: false }).limit(15)),
+          db.from("notifications").select("id", { count: "exact", head: true }).eq("is_read", false)]);
+        if (live) { setQueue(ids.length); setNotes(n); setUnreadCount(c.count ?? 0); }
       } catch { /* the header stays usable without these */ }
     };
     load();
     const t = window.setInterval(load, 60000);
-    return () => { live = false; window.clearInterval(t); };
+    // The Notifications page announces changes so the bell keeps up.
+    window.addEventListener("notifications-changed", load);
+    return () => { live = false; window.clearInterval(t); window.removeEventListener("notifications-changed", load); };
   }, []);
 
-  const unread = notes.filter((n) => !n.is_read);
   const openNote = async (n: Notification) => {
     setOpen(null);
     if (!n.is_read) {
       await rpc("mark_notifications_read", { p_ids: [n.id] }).catch(() => {});
       setNotes((cur) => cur.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+      setUnreadCount((c) => Math.max(0, c - 1));
     }
     if (n.link) nav(n.link);
   };
   const markAll = async () => {
-    await rpc("mark_notifications_read", { p_ids: unread.map((n) => n.id) }).catch(() => {});
+    await rpc("mark_all_notifications_read").catch(() => {});
     setNotes((cur) => cur.map((x) => ({ ...x, is_read: true })));
+    setUnreadCount(0);
+    window.dispatchEvent(new Event("notifications-changed"));
   };
 
   const items: [string, string, string, boolean][] = [
@@ -90,18 +97,20 @@ export function Shell({ crumbs, children }: { crumbs: [string, string?][]; child
               value={search} onChange={(e) => setSearch(e.target.value)} />
           </form>
           <div className="rel">
-            <button className="iconbtn" aria-label="Notifications" onClick={() => setOpen(open === "n" ? null : "n")}>
-              <Icon n="bell" />{unread.length > 0 && <span className="dot" />}
+            <button className="iconbtn" aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"} onClick={() => setOpen(open === "n" ? null : "n")}>
+              <Icon n="bell" />{unreadCount > 0 && <span className="dot" />}
             </button>
             {open === "n" && (
               <div className="notif">
-                <div className="card-h"><h3>Notifications</h3>{unread.length > 0 && <div className="acts"><button className="btn sm ghost" onClick={markAll}>Mark all read</button></div>}</div>
+                <div className="card-h"><h3>Notifications</h3>{unreadCount > 0 && <div className="acts"><button className="btn sm ghost" onClick={markAll}>Mark all read</button></div>}</div>
                 {notes.length === 0 ? <div className="empty">No notifications yet.</div> : (
                   <ul className="list">{notes.map((n) => (
                     <li key={n.id} className={n.is_read ? "" : "unread"} onClick={() => openNote(n)}>
                       <div><div className="t1" style={{ whiteSpace: "normal" }}>{n.title}</div>
                         {n.body && <div className="t2">{n.body}</div>}<div className="t2">{fdatetime(n.created_at)}</div></div>
                     </li>))}</ul>)}
+                <div className="notif-f"><Link to="/notifications" onClick={() => setOpen(null)}>See all{unreadCount ? ` (${unreadCount} unread)` : ""}</Link>
+                  <Link to="/notifications?tab=settings" onClick={() => setOpen(null)}>Settings</Link></div>
               </div>)}
           </div>
           <div className="rel">
@@ -110,6 +119,7 @@ export function Shell({ crumbs, children }: { crumbs: [string, string?][]; child
               <div className="menu">
                 <div style={{ padding: "8px 10px" }}><b>{access?.full_name || access?.email}</b><div className="faint" style={{ fontSize: 12 }}>{access?.email}</div>
                   <div className="faint" style={{ fontSize: 12, marginTop: 4 }}>{access?.roles.map((r) => r.replace(/_/g, " ")).join(", ") || "No role"}</div></div>
+                <Link className="mi" to="/notifications?tab=settings" onClick={() => setOpen(null)}>Notification settings</Link>
                 <button className="mi" onClick={signOut}>Sign out</button>
               </div>)}
           </div>

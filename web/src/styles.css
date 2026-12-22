@@ -406,3 +406,15 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 .lc-tip-r b{font-weight:600;color:var(--text)}
 .lc-tip-r span{color:var(--text-2);margin-left:auto}
 @media (max-width:760px){.rpt td,.rpt th{white-space:normal}}
+.notif-f{display:flex;justify-content:space-between;padding:10px 14px;border-top:1px solid var(--border);font-size:13px;position:sticky;bottom:0;background:#fff}
+.nlist li{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border-bottom:1px solid var(--border)}
+.nlist li:last-child{border-bottom:0}
+.nlist li.unread{background:#f6f9ff}
+.nlist .ndot{width:8px;height:8px;border-radius:50%;background:var(--accent);margin-top:6px;flex:none}
+.nlist .ndot.off{background:transparent}
+.nlist .nmain{flex:1;min-width:0}
+.nlist .nmain a,.nlist .nmain .t1{font-weight:500;color:var(--text)}
+.nlist .nacts{flex:none}
+.pref{display:flex;gap:16px;align-items:flex-start;padding:14px 16px;border-bottom:1px solid var(--border)}
+.pref:last-child{border-bottom:0}
+.pref .pmain{flex:1}

@@ -15,6 +15,8 @@ page.on("console", (m) => { if (m.type() === "error") errors.push("console: " + 
 const field = (scope, label) => scope.locator(".f").filter({ has: page.locator(`label:text-matches("^${label}", "i")`) }).first();
 async function login(email) {
   await page.goto(BASE + "/");
+  // Wait until the page shows either the sign-in form or a signed-in header before deciding.
+  await page.waitForSelector("#em, .avatar");
   if (await page.locator(".avatar").count()) await logout();
   await page.fill("#em", email); await page.fill("#pw", PW);
   await page.click("button:has-text('Sign in')");
@@ -320,6 +322,23 @@ await page.click(".tabs a:has-text('Cost codes')"); await page.waitForSelector("
 await page.screenshot({ path: out("06r-report-costcodes"), fullPage: true });
 step("reports match the PO, CSV exported, monthly chart drawn");
 
+// Notifications: the full list, a setting that sticks, and mark all read clears the bell
+await page.click(".iconbtn[aria-label^='Notifications']"); await page.click(".notif-f a:has-text('See all')");
+await page.waitForSelector(".nlist li");
+const listed = await page.locator(".nlist li").count();
+console.log("notifications listed", listed);
+await page.screenshot({ path: out("06s-notifications"), fullPage: true });
+await page.click(".tabs a:has-text('Settings')"); await page.waitForSelector(".pref");
+if (!(await page.locator("input[aria-label='Approvals']").isDisabled())) throw new Error("approvals can be turned off");
+await page.uncheck("input[aria-label='Reconciliation']"); await page.waitForSelector("text=Turned off");
+await page.reload(); await page.waitForSelector(".pref");
+if (await page.locator("input[aria-label='Reconciliation']").isChecked()) throw new Error("setting didn't stick");
+await page.screenshot({ path: out("06t-notification-settings"), fullPage: true });
+await page.click(".tabs a:has-text('Unread')");
+await page.click("button:has-text('Mark all read')"); await page.waitForSelector("text=You're all caught up.");
+await page.waitForFunction(() => !document.querySelector(".iconbtn[aria-label^='Notifications'] .dot"));
+step("notifications listed, a setting saved, all marked read");
+
 // PM starts a revision that raises the amount
 await login("pm@example.test");
 await page.click("a[href='/purchase-orders']");
@@ -422,6 +441,9 @@ console.log("mobile reconciliation overflow px", await page.evaluate(() => docum
 await page.goto(BASE + "/reports?r=monthly"); await page.waitForSelector(".lc-plot svg");
 await page.screenshot({ path: out("18-mobile-reports"), fullPage: true });
 console.log("mobile reports overflow px", await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth));
+await page.goto(BASE + "/notifications?tab=settings"); await page.waitForSelector(".pref");
+await page.screenshot({ path: out("19-mobile-notifications"), fullPage: true });
+console.log("mobile notifications overflow px", await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth));
 const overflow2 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 console.log("mobile project overflow px", overflow2);
 
