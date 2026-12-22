@@ -26,6 +26,7 @@ Procurement and purchase order management for MC Aquatic Construction. It runs o
 | `design/prototype/preview-dashboard.png` | Dashboard screenshot |
 | `docs/setup.md` | What the database contains, dashboard security settings, first administrator, tests |
 | `docs/security-qa.md` | Phase 11 security and QA review: what was checked, what was fixed, what is open |
+| `docs/production.md` | Go-live checklist, nightly backup, restoring, shipping and undoing changes |
 | `supabase/migrations/` | Database migrations, applied in file-name order |
 | `supabase/functions/documents/` | Edge Function that checks and stores attached files and makes PO PDFs |
 | `supabase/tests/` | Local test harness, lifecycle tests, concurrency test |
