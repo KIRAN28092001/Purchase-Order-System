@@ -173,8 +173,8 @@ export function PODetailPage() {
 
       <div className="grid g-doc">
         <div className="stack">
-          <div className="card">
-            <div className="card-h"><h3>{revLabel(rev.revision_no)} · {rev.description}</h3><div className="acts"><Badge s={rev.status} /></div></div>
+          <div className="card doc-card">
+            <div className="card-h"><h3><span className="doc-no num">{po.po_number}</span>{revLabel(rev.revision_no)} · {rev.description}</h3><div className="acts"><Badge s={rev.status} /></div></div>
             <div className="card-b">
               {rev.change_reason && <div className="callout amber" style={{ marginTop: 0, marginBottom: 14 }}><b>Reason for change:</b>&nbsp;{rev.change_reason}</div>}
               <dl className="kv">
@@ -188,8 +188,8 @@ export function PODetailPage() {
               </dl>
             </div>
           </div>
-          <div className="card">
-            <div className="card-h"><h3>Line items</h3></div>
+          <div className="card doc-card">
+            <div className="card-h"><h3>Line items</h3><div className="acts"><span className="faint num">{lines.length} {lines.length === 1 ? "line" : "lines"}</span></div></div>
             <div className="tw"><table className="t cards">
               <thead><tr><th>#</th><th>Item</th><th>Cost code</th><th className="r">Qty</th><th className="r">Unit price</th><th className="r">Disc %</th><th className="r">Tax %</th><th className="r">Total</th></tr></thead>
               <tbody>{lines.map((l) => (
@@ -231,7 +231,7 @@ export function PODetailPage() {
         </div>
         <div className="stack no-print">
           <PoBudgetCard poId={po.id} reloadKey={data} />
-          <div className="card">
+          <div className="card approvals">
             <div className="card-h"><h3>Approvals{rev.approval_round > 1 ? ` · round ${rev.approval_round}` : ""}</h3></div>
             {steps.length === 0 ? <div className="empty">{rev.status === "draft" ? "Levels are set when the PO is submitted." : "No approval steps."}</div> : (
               <ul className="list">{steps.map((s) => (

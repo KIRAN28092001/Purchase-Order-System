@@ -272,8 +272,8 @@ function Form({ data, me, presetProject }: { data: FormData; me: string; presetP
           </section>
         </div>
         <div>
-          <div className="card card-b sum">
-            <h3 style={{ margin: "0 0 10px", fontSize: 14 }}>Summary</h3>
+          <div className="card card-b sum receipt">
+            <h3>Summary</h3>
             <div className="row"><span>Subtotal</span><span className="num">{fmtCents(totals.g)}</span></div>
             {totals.d > 0n && <div className="row"><span>Discounts</span><span className="num">-{fmtCents(totals.d)}</span></div>}
             <div className="row"><span>Tax</span><span className="num">{fmtCents(totals.t)}</span></div>

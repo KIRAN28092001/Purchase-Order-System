@@ -110,6 +110,12 @@ The project page has a job eyebrow over the project name and a sticky row of sec
 
 Committed and pending are told apart by texture as well as color, and each bar has a legend with exact amounts.
 
+## PO screens
+
+- **PO list:** each row has a 3 px edge in its status color (gray draft, amber in review, orange changes asked, blue open, green closed, red voided or rejected). Each filter shows how many POs it holds under the current search and job.
+- **PO detail:** the revision card and the line items read as one document, with an ink top edge, the PO number in a mono tag and a heavier total. Approval levels sit on ink number tags.
+- **PO form:** step numbers are brass rings. The summary is a dark receipt with the total set large, and it stays in view while you scroll.
+
 ## Accessibility
 
 - Every animation stops with `prefers-reduced-motion`, and nothing is hidden to make way for one.
@@ -127,7 +133,7 @@ Committed and pending are told apart by texture as well as color, and each bar h
 | 4 | Workspace transitions and shared elements | Done |
 | 5 | Financial visual theatre: rolling figures, ledger strips, commitment bars, PO lifecycle | Done |
 | 6 | Dashboard and project workspace compositions | Done |
-| 7 | PO list, PO detail and PO form | Re-skinned. Document treatment next |
+| 7 | PO list, PO detail and PO form | Done |
 | 8 | Receiving, vendors, invoices, payments, approvals, reports, settings | Re-skinned |
 | 9 | Performance, accessibility and responsive pass | Ongoing per phase |
 | 10 | Regression: the full browser test passes unchanged in what it checks | Passing |

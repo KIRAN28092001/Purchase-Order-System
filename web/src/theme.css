@@ -455,3 +455,39 @@ table.t{font-size:13px}
 }
 @media (prefers-reduced-motion: reduce){.pipe-bar>i,.spend .trk i{animation:none}}
 @media print{.secnav{display:none}}
+
+/* ---------- PO screens ---------- */
+/* PO list: status accent on the row, counts in the filter */
+.t tbody tr[data-s] td:first-child{box-shadow:inset 3px 0 0 var(--st,transparent)}
+.t tbody tr[data-s="draft"]{--st:#aab4c3}
+.t tbody tr[data-s="under_review"]{--st:#d98a00}
+.t tbody tr[data-s="revision_requested"]{--st:#c2410c}
+.t tbody tr[data-s="approved"],.t tbody tr[data-s="issued"],.t tbody tr[data-s="partially_received"]{--st:var(--accent)}
+.t tbody tr[data-s="received"],.t tbody tr[data-s="closed"]{--st:#127a47}
+.t tbody tr[data-s="voided"],.t tbody tr[data-s="rejected"]{--st:var(--red)}
+.t tbody tr[data-s]:hover td:first-child{box-shadow:inset 3px 0 0 var(--st,var(--accent))}
+.seg .ct{display:inline-block;margin-left:3px;min-width:18px;padding:0 5px;border-radius:9px;background:#e9edf3;color:var(--text-2);font-size:11px;font-weight:600;line-height:17px;text-align:center}
+.seg .on .ct{background:var(--accent);color:#fff}
+
+/* PO detail: the revision and its lines read as one document */
+.doc-card{border-top:3px solid var(--ink-900)}
+.doc-card .card-h h3{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.doc-no{font-family:var(--mono);font-size:11.5px;letter-spacing:.04em;color:var(--brass);background:var(--ink-900);padding:3px 8px;border-radius:5px}
+.doc-card .sum .tot{font-size:18px;border-top:2px solid var(--ink-900)}
+.doc-card .sum .tot .num{font-size:20px;letter-spacing:-.02em}
+.approvals .li-n{background:var(--ink-900);color:#fff;border:0}
+
+/* PO form: steps in brass, the summary as a dark receipt */
+.fs .card-h .n{background:transparent;color:var(--brass);box-shadow:inset 0 0 0 1.5px var(--brass);font-family:var(--mono)}
+.receipt{background:linear-gradient(180deg,var(--ink-850),var(--ink-950));color:var(--ink-text);border:1px solid var(--ink-line);box-shadow:0 18px 40px -18px rgba(6,11,21,.55)}
+.receipt h3{margin:0 0 12px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--brass);font-weight:600}
+.receipt .row span:first-child{color:var(--ink-text-2)}
+.receipt .row{border-bottom:1px dashed rgba(158,171,193,.16)}
+.receipt .tot{border-top:0;border-bottom:0;margin-top:10px;padding-top:14px;align-items:baseline}
+.receipt .tot span:first-child{color:var(--ink-text)}
+.receipt .tot .num{font-size:26px;font-weight:600;letter-spacing:-.03em;color:#fff}
+.receipt .btn:not(.pri){background:transparent;color:var(--ink-text);border-color:var(--ink-line)}
+.receipt .btn:not(.pri):hover{background:rgba(255,255,255,.06)}
+.receipt .callout.blue{background:rgba(91,155,255,.1);color:#bcd3ff;border:1px solid rgba(91,155,255,.22)}
+.receipt .err{background:rgba(224,72,59,.14);color:#ffb4ad;border-color:rgba(224,72,59,.3)}
+@media print{.doc-card{border-top:0}.doc-no{background:none;color:inherit;padding:0}}
