@@ -1,22 +1,18 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
-
-// The loop and GSAP load in their own chunk, only on these screens.
-const Loop = lazy(() => import("../components/McaThreeStageLoop"));
+import { useEffect, useState, type FormEvent } from "react";
+import { LoginFilm } from "../components/LoginFilm";
 import { useAuth } from "../lib/auth";
 import { enterWorkspace, holdLogin } from "../lib/motion";
 import { errText, supabase } from "../lib/supabase";
 
-// Every screen before the workspace shares the stage: the three-stage procurement loop and a
+// Every screen before the workspace shares the stage: the three-stage procurement film and a
 // short statement on the left, the panel on the right.
 function AuthCard({ title, lead, children }: { title: string; lead?: string; children: React.ReactNode }) {
   return (
     <div className="stage">
       <aside className="stage-copy" aria-label="About MCA Procurement">
         <div className="eyebrow">MC Aquatic Construction</div>
-        <p className="stage-title">From approved PO to crates on site.</p>
-        <Suspense fallback={<div className="mca-loop mca-loop-wait" />}>
-          <Loop resolution="auto" controls="playback" />
-        </Suspense>
+        <p className="stage-title">From approved PO to materials on site.</p>
+        <LoginFilm />
         <p>Procurement and cost control for every MCA job, from the first PO to the last payment.</p>
       </aside>
       <main className="panel">

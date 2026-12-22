@@ -278,7 +278,7 @@ table.t{font-size:13px}
 @keyframes side-in{from{opacity:0;transform:translateX(-40px)}}
 @keyframes top-in{from{opacity:0;transform:translateY(-24px)}}
 
-/* ---------- login stage: the three-stage procurement loop ---------- */
+/* ---------- login stage: the three-stage procurement film ---------- */
 .stage{position:relative;min-height:100vh;min-height:100dvh;color:var(--text);overflow:hidden;
   background:linear-gradient(rgba(120,104,84,.07) 1px,transparent 1px) 0 0/48px 48px,linear-gradient(90deg,rgba(120,104,84,.07) 1px,transparent 1px) 0 0/48px 48px,
     radial-gradient(1100px 700px at 30% 30%,#f6efe3,#e9dfcf 75%);
@@ -305,20 +305,18 @@ table.t{font-size:13px}
 @keyframes panel-in{from{opacity:0;transform:translateY(18px) scale(.985);filter:blur(4px)}}
 @keyframes copy-in{from{opacity:0;transform:translateY(22px)}}
 
-/* the loop card, in the supplied design's colors */
+/* the sign-in film card */
 .mca-loop{overflow:hidden;border-radius:16px;border:1px solid #d6d3d1;background:#e7ddcc;color:#1c1917;
   box-shadow:0 20px 25px -5px rgba(42,34,24,.12),0 8px 10px -6px rgba(42,34,24,.1)}
-.mca-loop-canvas{display:block;width:100%;aspect-ratio:16/9}
-.mca-loop-wait{aspect-ratio:16/9;background:linear-gradient(180deg,#efe6d8,#e5dac8 66%,#c8baa4 72%)}
+.mca-loop-canvas{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#e7ddcc}
 .mca-loop-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-top:1px solid rgba(214,211,209,.8);background:#f4ede2;padding:10px 16px}
 .mca-loop-btn{border:0;border-radius:8px;background:#1c1917;padding:6px 14px;font:600 12px var(--font);color:#fffbeb;cursor:pointer;transition:background var(--d-hover) var(--e-ui)}
 .mca-loop-btn:hover{background:#292524}
-.mca-loop-btn.amber{background:#b45309;color:#fff}
-.mca-loop-btn.amber:hover{background:#92400e}
-.mca-loop-btn:disabled,.mca-loop-select:disabled,.mca-loop-range:disabled{opacity:.5}
-.mca-loop-range{flex:1;min-width:140px;accent-color:#b45309}
-.mca-loop-select{border:1px solid #d6d3d1;border-radius:8px;background:#fff;padding:5px 10px;font:600 12px var(--font);color:#292524}
-.mca-loop-status{font-size:12px;font-weight:600;color:#44403c}
+.film-stages{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:0;list-style:none;font-size:12px;font-weight:600;color:#6b6158;counter-reset:st}
+.film-stages li{counter-increment:st;display:flex;align-items:center;gap:6px;transition:color var(--d-hover) var(--e-ui)}
+.film-stages li::before{content:counter(st);display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#e4dacb;color:#44403c;font:600 10.5px var(--mono);transition:background var(--d-hover) var(--e-ui),color var(--d-hover) var(--e-ui)}
+.film-stages li.on{color:#1c1917}
+.film-stages li.on::before{background:var(--accent);color:#fff}
 
 /* ---------- small screens ---------- */
 @media (max-width:1100px){.app{grid-template-columns:68px 1fr}.nav a .ind::before{display:none}.brand{padding:0;justify-content:center}.nav{padding:14px 10px}.nav a{justify-content:center;padding:10px}}
