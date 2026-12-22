@@ -30,3 +30,4 @@ node web/e2e/server.mjs "$WORK/dist" > "$WORK/server.log" 2>&1 &
 sleep 2
 mkdir -p "${SHOTS:=$WORK/shots}"
 SHOTS="$SHOTS" NODE_PATH=$(npm root -g) node web/e2e/flow.mjs
+node web/e2e/mcp.mjs

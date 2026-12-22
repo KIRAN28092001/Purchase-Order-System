@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { handle } from "../../supabase/functions/documents/core.js";
 import { handle as sendEmails } from "../../supabase/functions/send-emails/core.js";
+import { handle as mcp } from "../../supabase/functions/mcp/core.js";
 
 const pdfLib = createRequire(import.meta.url)("pdf-lib");
 
@@ -109,6 +110,11 @@ http.createServer(async (req, res) => {
     const env = { ...ENV, cronSecret: "e2e-cron-secret", from: "MCA Procurement <procurement@example.test>", smtpReady: true };
     const r = await sendEmails(new Request(ENV.url + url.pathname, { method: req.method, headers: req.headers, body }), env,
       { sendMail: async (m) => { OUTBOX.push(m); } });
+    res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
+  }
+  if (url.pathname.startsWith("/functions/v1/mcp")) {
+    const body = req.method === "POST" ? await readBuf(req) : undefined;
+    const r = await mcp(new Request(ENV.url + url.pathname, { method: req.method, headers: req.headers, body }), { url: ENV.url, anonKey: ENV.anonKey });
     res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
   }
   if (url.pathname === "/__test/outbox") return json(res, 200, OUTBOX);
