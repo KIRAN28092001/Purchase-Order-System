@@ -103,6 +103,10 @@ a{transition:color var(--d-hover) var(--e-ui)}
 .ph .btn:not(.pri):hover{background:#fffdf9}
 .ph + .loading,.ph + .err,.ph + .tabs{position:relative;z-index:1}
 .ph + .loading{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);margin-bottom:16px}
+/* placeholder header while a detail page loads: same band, bars where the title and line go */
+.ph-wait .sk{display:block;border-radius:6px;background:rgba(120,100,70,.13)}
+.ph-wait .sk-h{width:240px;max-width:70%;height:32px;margin:2px 0 14px}
+.ph-wait .sk-p{width:420px;max-width:80%;height:14px;margin-bottom:6px}
 .ph + .err{box-shadow:var(--shadow)}
 .ph ~ *{position:relative}
 
@@ -217,10 +221,12 @@ table.t{font-size:13px}
 ::view-transition-old(frame-side),::view-transition-old(frame-top),::view-transition-old(frame-mbar){animation:none;opacity:0}
 ::view-transition-new(frame-side),::view-transition-new(frame-top),::view-transition-new(frame-mbar){animation:none}
 ::view-transition-group(nav-ind){animation-duration:var(--d-shared);animation-timing-function:var(--e-move)}
-::view-transition-old(root),::view-transition-old(page-lead){animation:var(--d-page) var(--e-in) both vt-old}
-::view-transition-new(root),::view-transition-new(page-lead){animation:var(--d-page) var(--e-out) both vt-new}
-::view-transition-old(page-head){animation:calc(var(--d-page) * .5) var(--e-in) both head-out}
-::view-transition-new(page-head){animation:var(--d-page) var(--e-out) calc(var(--d-page) * .18) both head-in}
+/* The old screen leaves fast (ease-out, so it's mostly gone in the first ~100ms) and the new one
+   starts just after. With both at once the two pages showed through each other mid-way. */
+::view-transition-old(root),::view-transition-old(page-lead){animation:calc(var(--d-page) * .4) var(--e-out) both vt-old}
+::view-transition-new(root),::view-transition-new(page-lead){animation:calc(var(--d-page) * .85) var(--e-out) calc(var(--d-page) * .15) both vt-new}
+::view-transition-old(page-head){animation:calc(var(--d-page) * .3) var(--e-out) both head-out}
+::view-transition-new(page-head){animation:calc(var(--d-page) * .8) var(--e-out) calc(var(--d-page) * .2) both head-in}
 ::view-transition-image-pair(page-head),::view-transition-image-pair(hero){overflow:hidden}
 ::view-transition-old(page-head),::view-transition-new(page-head){height:100%;object-fit:none;object-position:left bottom}
 

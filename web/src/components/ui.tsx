@@ -46,6 +46,12 @@ export function Meter({ pct }: { pct: number }) {
 }
 
 export const Loading = () => <div className="loading"><span className="spin" aria-label="Loading" /></div>;
+/** A whole page still loading: keeps the header band in place (with placeholder bars) so the
+ *  page doesn't flash empty and then jump when the data arrives. */
+export const PageLoading = () => (<>
+  <div className="ph ph-wait" aria-hidden="true"><div><span className="sk sk-h" /><span className="sk sk-p" /></div></div>
+  <Loading />
+</>);
 export const ErrorBox = ({ msg, retry }: { msg: string; retry?: () => void }) => (
   <div className="err" role="alert">{msg}{retry && <> <button className="btn sm" style={{ marginLeft: 8 }} onClick={retry}>Try again</button></>}</div>
 );

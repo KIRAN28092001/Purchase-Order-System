@@ -4,7 +4,7 @@ import { Shell } from "../components/Shell";
 import { Coverage, SpendFlow } from "../components/Theatre";
 import { POTable } from "../components/POTable";
 import { BudgetCard } from "../components/Budget";
-import { Badge, Empty, ErrorBox, Field, Icon, Loading, Modal, Stat, useToast } from "../components/ui";
+import { Badge, Empty, ErrorBox, Field, Icon, Loading, Modal, PageLoading, Stat, useToast } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { db, loadPeople, q, useLoad, type PoSummary, type Profile, type Project, type ProjectSummary } from "../lib/data";
 import { fdate, personName } from "../lib/format";
@@ -122,7 +122,7 @@ export function ProjectPage() {
     return { proj, sum, pos, members: mem.map((m) => m.user_id), people };
   }, [id]);
 
-  if (loading && !data) return <Shell crumbs={[["Projects", "/projects"], ["Loading"]]}><Loading /></Shell>;
+  if (loading && !data) return <Shell crumbs={[["Projects", "/projects"], ["Loading"]]}><PageLoading /></Shell>;
   if (error || !data) return <Shell crumbs={[["Projects", "/projects"], ["Not found"]]}><ErrorBox msg={error || "Project not found, or you don't have access to it."} /></Shell>;
   const { proj, sum, pos, people } = data;
   const contract = centsOf(proj.contract_value);
