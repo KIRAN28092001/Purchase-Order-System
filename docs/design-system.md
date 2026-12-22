@@ -20,7 +20,7 @@ I reviewed every route (dashboard, projects, project workspace, PO list, PO deta
 ## Principles
 
 1. **One environment.** The side bar, top bar and page header band are one dark frame. The work sits on light sheets laid over the band's lower edge.
-2. **Figures lead.** Totals use large tabular numerals in Geist. Labels are small, uppercase and quiet. A KPI row is one ledger strip with the lead figure set larger.
+2. **Figures lead.** Totals use large tabular numerals in Schibsted Grotesk. Labels are small, uppercase and quiet. A KPI row is one ledger strip with the lead figure set larger.
 3. **Motion explains where you went.** Going into a record, coming back out, moving between sections and changing tabs each have their own movement. Nothing moves just to look busy.
 4. **Never decorate a number into something it isn't.** A rolling figure only animates to the value the database already returned, and screen readers get the exact value.
 5. **Same function, new look.** Nothing in the redesign changes a workflow, a calculation, a permission or a route.
