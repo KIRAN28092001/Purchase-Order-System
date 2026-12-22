@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 const { chromium } = createRequire(import.meta.url)("playwright");
+const { PDFDocument, StandardFonts } = createRequire(import.meta.url)("pdf-lib");
 const BASE = "http://localhost:4173";
 const PW = "test-password-123";
 const SHOTS = process.env.SHOTS || "shots";
@@ -89,8 +90,28 @@ await page.waitForSelector(".sum .tot:has-text('$16,920.00')");
 await page.screenshot({ path: out("w02-wo-form"), fullPage: true });
 await page.click("button:has-text('Save and send for signature')");
 await page.waitForSelector("h1:has-text('WO-24-117-0001')");
-await page.waitForSelector(".modal:has-text('Send WO-24-117-0001 for signature')");
-step("work order WO-24-117-0001 saved for $16,920.00");
+await page.waitForSelector(".modal:has-text('Send WO-24-117-0001 for signature'):has-text('Upload the document to sign first')");
+await page.click(".modal button:has-text('Close')");
+step("work order WO-24-117-0001 saved for $16,920.00, can't go out without a document to sign");
+
+// The document the subcontractor signs: a two-page PDF. A file that isn't a working PDF is refused.
+const src = await PDFDocument.create();
+const f = await src.embedFont(StandardFonts.Helvetica);
+for (const t of ["Subcontract agreement, page one", "Subcontract agreement, page two"]) src.addPage([612, 792]).drawText(t, { x: 72, y: 700, size: 16, font: f });
+fs.writeFileSync(`${SHOTS}/subcontract.pdf`, await src.save());
+fs.writeFileSync(`${SHOTS}/broken.pdf`, "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
+await page.click("button:has-text('Upload PDF')");
+await page.setInputFiles(".modal input[type=file]", `${SHOTS}/broken.pdf`);
+await page.click(".modal button:has-text('Attach')");
+await page.waitForSelector(".modal .err:has-text('damaged')");
+await page.setInputFiles(".modal input[type=file]", `${SHOTS}/subcontract.pdf`);
+await field(page.locator(".modal"), "Title").locator("input").fill("Tile subcontract");
+await page.click(".modal button:has-text('Attach')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector(".card:has-text('Document to sign') a:has-text('Tile subcontract')");
+await page.screenshot({ path: out("w02b-doc-to-sign"), fullPage: true });
+step("document to sign uploaded, a damaged PDF refused");
+await page.click("button:has-text('Send for signature')");
 
 // Sending is stopped: no W-9, insurance or license. The project manager is emailed.
 await page.click(".modal button:has-text('Send')");
@@ -152,6 +173,9 @@ const invite = (await outbox()).find((m) => m.subject.startsWith("Work order WO-
 must(invite && invite.to === "owner@aloha-tile.example.test", "no signing email: " + JSON.stringify(invite));
 const link = (invite.text.match(/Review and sign: (\S+)/) || [])[1];
 must(link && /\/sign#[0-9a-f]{64}$/.test(link), "signing link looks wrong: " + link);
+must(invite.attachments.length === 1 && invite.attachments[0].filename === "subcontract.pdf" && invite.attachments[0].head === "%PDF-",
+  "the document to sign wasn't attached: " + JSON.stringify(invite.attachments));
+must(/is attached/.test(invite.text), "the email doesn't mention the attachment");
 const token = link.split("#")[1];
 must(sql("select count(*) from outbound_emails where link_path is not null") === "0", "the link stayed stored after sending");
 must(sql(`select count(*) from work_order_signatures where token_hash = encode(sha256(convert_to('${token}','UTF8')),'hex')`) === "1", "token isn't stored hashed");
@@ -168,6 +192,15 @@ await sp.goto(BASE + "/sign#" + token); await sp.reload();
 await sp.waitForSelector("h1:has-text('WO-24-117-0001')");
 await sp.waitForSelector("text=Supply and set 6x6 waterline tile");
 await sp.waitForSelector(".sum:has-text('$16,920.00')");
+await sp.waitForSelector(".signdocs li:has-text('Tile subcontract')");
+const [tab] = await Promise.all([sub.waitForEvent("page"), sp.click(".signdocs button:has-text('Open')")]);
+// Headless Chromium has no PDF viewer, so the file arrives as a download there.
+const [viewed, saved] = await Promise.all([
+  tab.waitForURL(/^blob:/, { timeout: 15000 }).then(() => true, () => false),
+  tab.waitForEvent("download", { timeout: 15000 }).then(async (d) => fs.readFileSync(await d.path()).subarray(0, 5).toString() === "%PDF-", () => false),
+]);
+must(viewed || saved, "the document didn't open: " + tab.url());
+await tab.close();
 if (await sp.locator(".side, #em").count()) throw new Error("the signing page showed the app or a sign-in form");
 // Signing without a signature is refused on the page.
 await sp.click("button:has-text('Sign for')");
@@ -191,6 +224,8 @@ must(pdf.subarray(0, 5).toString() === "%PDF-", "signed copy isn't a PDF");
 if (process.env.AXE) await axeCheck(sp, "w07-signed");
 await shot({ path: out("w07-signed") });
 console.log("signed PDF bytes", pdf.length);
+const signedDoc = await PDFDocument.load(pdf);
+must(signedDoc.getPageCount() >= 4, "signed PDF should be the 2 uploaded pages, the work order and the record: " + signedDoc.getPageCount());
 must(sql("select status from work_orders where wo_number='WO-24-117-0001'") === "signed", "work order isn't signed");
 must(sql("select signer_ip::text from work_order_signatures where status='signed'").startsWith("203.0.113.7"), "IP not recorded");
 must(sql("select count(*) from documents where category='work_order_pdf' and status='active'") === "1", "signed PDF not stored");
@@ -203,7 +238,9 @@ step("signed on the public page, PDF stored and downloaded, link can't be reused
 // Back in the app: signed status, the stored PDF, the signed copy and the PM's email.
 await kick();
 const box = await outbox();
-must(box.some((m) => m.subject === "Signed copy of work order WO-24-117-0001" && m.to === "owner@aloha-tile.example.test"), "no signed copy email");
+const copyMail = box.find((m) => m.subject === "Signed copy of work order WO-24-117-0001" && m.to === "owner@aloha-tile.example.test");
+must(copyMail, "no signed copy email");
+must(copyMail.attachments.length === 1 && copyMail.attachments[0].filename === "WO-24-117-0001-signed.pdf", "signed copy not attached: " + JSON.stringify(copyMail.attachments));
 must(box.some((m) => /signed WO-24-117-0001/.test(m.subject) && m.to === "pm@example.test"), "PM wasn't told it was signed");
 await page.reload(); await page.waitForSelector("h1:has-text('WO-24-117-0001')");
 await page.waitForSelector(".ph .b:has-text('Signed')");
@@ -221,6 +258,66 @@ await page.screenshot({ path: out("w09-wo-list") });
 await page.goto(BASE + "/projects/00000000-0000-0000-0000-0000000000b1"); await page.waitForSelector("#sec-wos tr:has-text('WO-24-117-0001')");
 await page.goto(BASE + "/settings?tab=company"); await page.waitForSelector("text=Work order terms and conditions");
 step("list, project page and settings show work orders");
+
+// Inviting a colleague from Settings, Users. They follow the emailed link, choose a password
+// and are in with the role picked for them.
+await page.goto(BASE + "/settings?tab=users"); await page.waitForSelector("button:has-text('Invite people')");
+await page.click("button:has-text('Invite people')");
+const im = page.locator(".modal");
+await field(im, "Email").locator("input").fill("pm@example.test");
+await field(im, "Full name").locator("input").fill("Pat Again");
+await im.locator("label.check:has-text('Viewer') input").check();
+await im.locator("button:has-text('Send invitation')").click();
+await im.locator(".err:has-text('already has an account')").waitFor();
+await field(im, "Email").locator("input").fill("Nia.Kealoha@Example.test");
+await field(im, "Full name").locator("input").fill("Nia Kealoha");
+await field(im, "Job title").locator("input").fill("Project engineer");
+await im.locator("label.check:has-text('Viewer') input").uncheck();
+await im.locator("label.check:has-text('Project Coordinator') input").check();
+await page.screenshot({ path: out("w10-invite-form") });
+await im.locator("button:has-text('Send invitation')").click();
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector(".card:has-text('Invited') tr:has-text('nia.kealoha@example.test'):has-text('Project Coordinator')");
+await page.screenshot({ path: out("w11-invited"), fullPage: true });
+const inv = (await outbox()).find((m) => m.invite && m.to === "nia.kealoha@example.test");
+must(inv, "no invitation email");
+must(inv.redirect_to === "https://kiran28092001.github.io/Purchase-Order-System/", "invitation lands somewhere else: " + inv.redirect_to);
+must(sql("select is_active from profiles where email='nia.kealoha@example.test'") === "f", "invited account is active before approval");
+step("invited a colleague, existing account refused");
+
+const nc = await browser.newContext({ viewport: { width: 1280, height: 860 }, timezoneId: "Pacific/Honolulu" });
+const np = await nc.newPage();
+np.on("pageerror", (e) => errors.push("invite pageerror: " + e.message));
+np.on("console", (m) => { if (m.type() === "error" && !/status of 400/.test(m.text())) errors.push("invite console: " + m.text()); });
+await np.goto(inv.text.match(/accept: (\S+)/)[1]);
+await np.waitForSelector("h1:has-text('Choose your password')");
+await np.waitForSelector("text=nia.kealoha@example.test");
+if (process.env.AXE) await axeCheck(np, "w12-choose-password");
+await np.screenshot({ path: out("w12-choose-password") });
+await np.fill("#np", "short"); await np.fill("#np2", "short"); await np.click("button:has-text('Save password')");
+await np.waitForSelector(".err:has-text('10 characters')");
+await np.fill("#np", "Kapolei-Pool-2027"); await np.fill("#np2", "Kapolei-Pool-2027"); await np.click("button:has-text('Save password')");
+await np.waitForSelector("h1:has-text('Waiting for approval')");
+await np.waitForSelector("text=An administrator has been told");
+must(!np.url().includes("access_token"), "the session stayed in the address bar");
+if (await np.locator(".side").count()) throw new Error("the invited person got in before approval");
+await np.screenshot({ path: out("w13-waiting-approval") });
+must(sql("select count(*) from notifications where type='user_approval'") !== "0", "nobody was told to approve");
+step("invited colleague chose a password and waits for approval");
+
+await page.reload(); await page.waitForSelector("button:has-text('Invite people')");
+must(await page.locator(".card:has-text('Waiting for them') tr:has-text('nia.kealoha')").count() === 0, "accepted invite still listed as not accepted");
+await page.click(".card:has-text('Waiting for approval') tr:has-text('nia.kealoha@example.test') button:has-text('Approve')");
+await page.locator(".modal label.check:has-text('Project Coordinator') input").isChecked().then((c) => must(c, "invite's role not ticked"));
+await page.screenshot({ path: out("w14-approve") });
+await page.click(".modal button:has-text('Approve')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector("tr:has-text('nia.kealoha@example.test'):has-text('Project Coordinator') .b:has-text('Active')");
+await np.click("button:has-text('Check again')");
+await np.waitForSelector(".side");
+await np.screenshot({ path: out("w15-approved-in") });
+await nc.close();
+step("admin approved them and they are in");
 
 console.log("ERRORS wo", errors.length ? errors : "none");
 if (errors.length) process.exitCode = 1;

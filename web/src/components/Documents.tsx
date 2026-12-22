@@ -6,7 +6,7 @@ import { fdate, personName, today } from "../lib/format";
 import { docsFn, errText, rpc, supabase } from "../lib/supabase";
 
 export type EntityType = "purchase_order" | "goods_receipt" | "vendor_invoice" | "payment" | "vendor" | "work_order";
-export type Category = "quote" | "po_pdf" | "delivery_slip" | "photo" | "invoice_scan" | "payment_proof" | "w9" | "insurance" | "license" | "other" | "work_order_pdf";
+export type Category = "quote" | "po_pdf" | "delivery_slip" | "photo" | "invoice_scan" | "payment_proof" | "w9" | "insurance" | "license" | "other" | "work_order_pdf" | "signing_document";
 export type Doc = { id: string; entity_type: EntityType; entity_id: string; project_id: string | null; po_id: string | null;
   vendor_id: string | null; category: Category; title: string | null; file_name: string; mime_type: string; size_bytes: number;
   storage_path: string; po_revision_no: number | null; expires_on: string | null; status: string; uploaded_by: string | null;
@@ -16,7 +16,7 @@ export type Target = { entity_type: EntityType; entity_id: string; label: string
 export const CATEGORY: Record<Category, string> = {
   quote: "Vendor quote", po_pdf: "PO PDF", delivery_slip: "Delivery slip", photo: "Photo", invoice_scan: "Invoice scan",
   payment_proof: "Proof of payment", w9: "W-9", insurance: "Insurance certificate", license: "License", other: "Other",
-  work_order_pdf: "Signed work order",
+  work_order_pdf: "Signed work order", signing_document: "Document to sign",
 };
 // Same table as document_rule in the database, which is what actually decides.
 export const RULES: Record<EntityType, { perm: string; cats: Category[] }> = {
@@ -25,7 +25,7 @@ export const RULES: Record<EntityType, { perm: string; cats: Category[] }> = {
   vendor_invoice: { perm: "invoice.record", cats: ["invoice_scan", "other"] },
   payment: { perm: "payment.record", cats: ["payment_proof", "other"] },
   vendor: { perm: "vendor.manage", cats: ["w9", "insurance", "license", "other"] },
-  work_order: { perm: "wo.create", cats: ["quote", "photo", "other"] },
+  work_order: { perm: "wo.create", cats: ["quote", "photo", "other", "signing_document"] },
 };
 const EXPIRES: Category[] = ["insurance", "license", "w9"];
 const MAX_MB = 15;
@@ -58,9 +58,9 @@ export async function openPoPdf(poId: string, revisionNo?: number) {
  * targets: the records a file can be attached to here. Only those the user may add to are offered.
  * labels: names for records the documents belong to, by id.
  */
-export function DocumentsCard({ filter, targets, labels, people, reloadKey, title = "Documents", note }: {
+export function DocumentsCard({ filter, targets, labels, people, reloadKey, title = "Documents", note, onChanged }: {
   filter: { po_id: string } | { entity_type: EntityType; entity_id: string }; targets: Target[]; labels: Record<string, string>;
-  people: Record<string, Profile>; reloadKey?: unknown; title?: string; note?: string;
+  people: Record<string, Profile>; reloadKey?: unknown; title?: string; note?: string; onChanged?: () => void;
 }) {
   const { can, access } = useAuth();
   const toast = useToast();
@@ -98,18 +98,19 @@ export function DocumentsCard({ filter, targets, labels, people, reloadKey, titl
       {(note || err) && <div style={{ padding: "0 16px 14px" }}>
         {note && <p className="faint" style={{ fontSize: 12.5, margin: "10px 0 0" }}>{note}</p>}
         {err && <div className="err" role="alert" style={{ marginTop: 10 }}>{err}</div>}</div>}
-      {adding && <AttachModal targets={allowed} onClose={() => setAdding(false)} onDone={(n) => { setAdding(false); toast(`${n} attached`); reload(); }} />}
-      {removing && <RemoveModal doc={removing} onClose={() => setRemoving(null)} onDone={() => { setRemoving(null); toast("Document removed"); reload(); }} />}
+      {adding && <AttachModal targets={allowed} onClose={() => setAdding(false)} onDone={(n) => { setAdding(false); toast(`${n} attached`); reload(); onChanged?.(); }} />}
+      {removing && <RemoveModal doc={removing} onClose={() => setRemoving(null)} onDone={() => { setRemoving(null); toast("Document removed"); reload(); onChanged?.(); }} />}
     </div>
   );
 }
 
-function AttachModal({ targets, onClose, onDone }: { targets: Target[]; onClose: () => void; onDone: (name: string) => void }) {
+export function AttachModal({ targets, onClose, onDone, only }: { targets: Target[]; onClose: () => void; onDone: (name: string) => void; only?: Category }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [ti, setTi] = useState(0);
   const t = targets[ti];
-  const [cat, setCat] = useState<Category>(RULES[t.entity_type].cats[0]);
+  const [cat, setCat] = useState<Category>(only || RULES[t.entity_type].cats[0]);
+  const pdfOnly = cat === "signing_document";
   const [titleText, setTitle] = useState("");
   const [expires, setExpires] = useState("");
   const [busy, setBusy] = useState(false);
@@ -117,6 +118,7 @@ function AttachModal({ targets, onClose, onDone }: { targets: Target[]; onClose:
   const pick = (i: number) => { setTi(i); setCat(RULES[targets[i].entity_type].cats[0]); };
   const save = async () => {
     if (!file) { setErr("Choose a file."); return; }
+    if (pdfOnly && file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) { setErr("The document to sign must be a PDF."); return; }
     if (file.size > MAX_MB * 1024 * 1024) { setErr(`Files can be up to ${MAX_MB} MB.`); return; }
     setBusy(true); setErr("");
     try {
@@ -129,18 +131,20 @@ function AttachModal({ targets, onClose, onDone }: { targets: Target[]; onClose:
     } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
   };
   return (
-    <Modal title="Attach file" onClose={onClose}
+    <Modal title={only === "signing_document" ? "Upload the document to sign" : "Attach file"} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn pri" disabled={busy || !file} onClick={save}>{busy ? "Uploading" : "Attach"}</button></>}>
       <Field label="File" req>
-        <input ref={fileRef} className="inp" type="file" accept="application/pdf,image/png,image/jpeg,image/webp,.pdf,.png,.jpg,.jpeg,.webp"
+        <input ref={fileRef} className="inp" type="file" accept={pdfOnly ? "application/pdf,.pdf" : "application/pdf,image/png,image/jpeg,image/webp,.pdf,.png,.jpg,.jpeg,.webp"}
           aria-label="File" onChange={(e) => { setFile(e.target.files?.[0] || null); setErr(""); }} />
       </Field>
-      <p className="faint" style={{ fontSize: 12.5, margin: "4px 0 12px" }}>PDF, PNG, JPEG or WebP, up to {MAX_MB} MB. Files are kept for good. Removing one hides it.</p>
+      <p className="faint" style={{ fontSize: 12.5, margin: "4px 0 12px" }}>{pdfOnly
+        ? `A PDF, up to ${MAX_MB} MB. It goes to the subcontractor with the signing email, and the signed copy is these pages with their signature added.`
+        : `PDF, PNG, JPEG or WebP, up to ${MAX_MB} MB. Files are kept for good. Removing one hides it.`}</p>
       {targets.length > 1 && <Field label="Attach to" req><select className="sel" style={{ width: "100%" }} value={ti} onChange={(e) => pick(Number(e.target.value))}>
         {targets.map((x, i) => <option key={x.entity_id} value={i}>{x.label}</option>)}</select></Field>}
       <div className="fg" style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))", marginTop: 12 }}>
-        <Field label="Kind" req><select className="sel" style={{ width: "100%" }} value={cat} onChange={(e) => setCat(e.target.value as Category)}>
+        <Field label="Kind" req><select className="sel" style={{ width: "100%" }} value={cat} disabled={Boolean(only)} onChange={(e) => setCat(e.target.value as Category)}>
           {RULES[t.entity_type].cats.map((c) => <option key={c} value={c}>{CATEGORY[c]}</option>)}</select></Field>
         {EXPIRES.includes(cat) ? <Field label="Expires on"><input className="inp" type="date" value={expires} onChange={(e) => setExpires(e.target.value)} /></Field> : <span />}
         <Field label="Title" className="span2"><input className="inp" maxLength={200} placeholder={file?.name || "Optional"} value={titleText} onChange={(e) => setTitle(e.target.value)} /></Field>

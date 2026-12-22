@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { rpc, supabase } from "./supabase";
+import { arrivedByInvite, rpc, supabase } from "./supabase";
 
 export type Access = {
   user_id: string;
@@ -18,6 +18,8 @@ type AuthState = {
   loading: boolean;
   /** True after the user opens a password reset link, until they set a new password. */
   recovering: boolean;
+  /** True when the user came from an invitation email: the password screen welcomes them. */
+  invited: boolean;
   doneRecovering: () => void;
   /** True if the user holds the permission through any role. The server still checks per project. */
   can: (perm: string) => boolean;
@@ -31,7 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [access, setAccess] = useState<Access | null>(null);
   const [loading, setLoading] = useState(true);
-  const [recovering, setRecovering] = useState(false);
+  const [recovering, setRecovering] = useState(arrivedByInvite);
 
   const load = useCallback(async (s: Session | null) => {
     setSession(s);
@@ -51,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [load]);
 
   const value: AuthState = {
-    session, access, loading, recovering, doneRecovering: () => setRecovering(false),
+    session, access, loading, recovering, invited: arrivedByInvite, doneRecovering: () => setRecovering(false),
     can: (perm) => Boolean(access?.is_active && access.permissions.includes(perm)),
     refresh: async () => { const { data } = await supabase.auth.getSession(); await load(data.session); },
     signOut: async () => { await supabase.auth.signOut(); },

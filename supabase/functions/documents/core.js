@@ -30,7 +30,7 @@ export async function handle(req, env, lib) {
     const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const user = await getUser(env, token);
     const type = req.headers.get("content-type") || "";
-    if (type.startsWith("multipart/form-data")) return reply(200, await upload(req, env, token));
+    if (type.startsWith("multipart/form-data")) return reply(200, await upload(req, env, token, lib));
     if (type.startsWith("application/json")) {
       const body = await req.json().catch(() => ({}));
       if (body.action === "po_pdf") return reply(200, await poPdf(env, lib, token, user, body));
@@ -108,7 +108,7 @@ export function pdfLooksActive(b) {
   return /\/(JavaScript|JS|Launch|RichMedia|XFA)\b/.test(s);
 }
 
-async function upload(req, env, token) {
+async function upload(req, env, token, lib) {
   const len = Number(req.headers.get("content-length") || 0);
   if (len > HARD_MAX + 64 * 1024) throw new Fail(413, "The file is too large");
   const form = await req.formData().catch(() => null);
@@ -123,6 +123,12 @@ async function upload(req, env, token) {
     throw new Fail(400, "This PDF contains scripts or embedded actions, so it can't be attached. Print it to a new PDF and try again.");
   }
   const s = (k) => { const v = form.get(k); return typeof v === "string" && v.trim() ? v.trim() : null; };
+  if (s("category") === "signing_document") {
+    // It gets signed, page by page, so it has to be a PDF that opens without a password.
+    if (mime !== "application/pdf") throw new Fail(400, "The document to sign must be a PDF.");
+    try { if ((await lib.PDFDocument.load(bytes, { updateMetadata: false })).getPageCount() < 1) throw new Error("no pages"); }
+    catch { throw new Fail(400, "This PDF is password protected or damaged, so it can't be signed. Save it again without a password and try again."); }
+  }
   const doc = await rpc(env, "begin_document", {
     p_entity: s("entity_type"), p_entity_id: s("entity_id"), p_category: s("category"),
     p_file_name: (file.name || "file").slice(0, 200), p_mime: mime, p_size: bytes.length,

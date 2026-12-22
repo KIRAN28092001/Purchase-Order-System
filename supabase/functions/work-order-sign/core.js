@@ -10,6 +10,7 @@
 //   { "action": "sign",    "token": "...", "name", "signature", "agree": true }
 //   { "action": "decline", "token": "...", "reason" }
 //   { "action": "pdf",     "token": "..." }                      the signed PDF (application/pdf)
+//   { "action": "document", "token": "...", "document_id" }      a document sent for signing (application/pdf)
 
 const BUCKET = "procurement-docs";
 const CORS = {
@@ -66,6 +67,15 @@ export async function handle(req, env, lib) {
       const bytes = await fetchStored(env, where.path);
       return new Response(bytes, { status: 200, headers: { ...CORS, "content-type": "application/pdf", "cache-control": "no-store",
         "content-disposition": `attachment; filename="${String(where.file_name).replace(/[^\w.-]+/g, "-")}"` } });
+    }
+    if (body.action === "document") {
+      if (typeof body.document_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.document_id)) throw new Fail(400, "Which document?");
+      const f = await rpc(env, "signing_document_file", { p_hash: hash, p_doc: body.document_id });
+      const bytes = await fetchStored(env, f.path);
+      // What was sent is what is shown: the file must still match its fingerprint.
+      if (f.sha256 && (await sha256Hex(bytes)) !== f.sha256) throw new Error("document fingerprint mismatch");
+      return new Response(bytes, { status: 200, headers: { ...CORS, "content-type": "application/pdf", "cache-control": "no-store",
+        "content-disposition": `inline; filename="${String(f.file_name).replace(/[^\w.-]+/g, "-")}"` } });
     }
     throw new Fail(400, "Unknown request");
   } catch (e) {
@@ -145,7 +155,13 @@ async function fetchStored(env, path) {
 
 // Draw the signed PDF and store it once. Whatever was stored first is the record.
 async function storePdf(env, lib, signed) {
-  const bytes = await renderSignedWorkOrder(signed, lib);
+  const sources = [];
+  for (const f of (await rpc(env, "signing_source_files", { p_signature: signed.signature_id })) || []) {
+    const bytes = await fetchStored(env, f.path);
+    if (f.sha256 && (await sha256Hex(bytes)) !== f.sha256) throw new Error(`fingerprint mismatch on ${f.id}`);
+    sources.push({ file_name: f.file_name, sha256: f.sha256, bytes });
+  }
+  const bytes = await renderSignedWorkOrder(signed, lib, sources);
   const doc = await rpc(env, "begin_work_order_pdf", { p_signature: signed.signature_id, p_size: bytes.length });
   if (doc.existing && doc.status === "active") return doc;
   let stored = bytes;
@@ -170,7 +186,7 @@ const date = (d) => {
 const stamp = (t, tz) => (t ? `${new Date(t).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", year: "numeric",
   hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short" })}` : "");
 
-export async function renderSignedWorkOrder(s, { PDFDocument, StandardFonts, rgb }) {
+export async function renderSignedWorkOrder(s, { PDFDocument, StandardFonts, rgb }, sources = []) {
   const d = s.document || {}, wo = d.work_order || {}, co = d.company || {}, sub = d.subcontractor || {}, pr = d.project || {};
   const tz = "Pacific/Honolulu";
   const pdf = await PDFDocument.create();
@@ -186,6 +202,14 @@ export async function renderSignedWorkOrder(s, { PDFDocument, StandardFonts, rgb
   const W = 612, H = 792, M = 42, BOTTOM = 56;
   let page, y;
   const pages = [];
+  // The documents the subcontractor was asked to sign come first, page for page as uploaded.
+  const srcPages = [], srcInfo = [];
+  for (const src of sources) {
+    const doc = await PDFDocument.load(src.bytes, { updateMetadata: false });
+    const copied = await pdf.copyPages(doc, doc.getPageIndices());
+    for (const pg of copied) { pdf.addPage(pg); srcPages.push(pg); }
+    srcInfo.push({ ...src, pages: copied.length });
+  }
   const newPage = () => { page = pdf.addPage([W, H]); pages.push(page); y = H - M; };
   const text = (t, x, yy, { f = font, s = 9, c = ink, right = false } = {}) => {
     const v = clean(t); page.drawText(v, { x: right ? x - f.widthOfTextAtSize(v, s) : x, y: yy, size: s, font: f, color: c });
@@ -277,6 +301,15 @@ export async function renderSignedWorkOrder(s, { PDFDocument, StandardFonts, rgb
   if (Number(wo.retainage_percent)) section("Retainage", `${Number(wo.retainage_percent)}% of each payment is held until the work is accepted.`);
   section("Terms and conditions", d.terms, 7.5);
 
+  if (srcInfo.length) {
+    need(30 + 12 * srcInfo.length);
+    text("DOCUMENTS SIGNED", M, y, { f: bold, s: 7.5, c: mute }); y -= 13;
+    for (const f of srcInfo) {
+      for (const l of wrap(`${f.file_name}, ${f.pages} ${f.pages === 1 ? "page" : "pages"}, the pages before this one`, font, 9, W - 2 * M)) { need(12); text(l, M, y); y -= 12; }
+    }
+    y -= 10;
+  }
+
   // Signature block
   need(150);
   text("ACCEPTED AND SIGNED BY THE SUBCONTRACTOR", M, y, { f: bold, s: 7.5, c: mute }); y -= 10;
@@ -298,7 +331,8 @@ export async function renderSignedWorkOrder(s, { PDFDocument, StandardFonts, rgb
     ["Sent by", `${s.sent_by || ""}, ${co.name || ""}`], ["Sent", stamp(s.sent_at, tz)],
     ["Sent to", `${s.signer_name} <${s.signer_email}>`], ["First opened", stamp(s.viewed_at, tz)],
     ["Signed", stamp(s.signed_at, tz)], ["Name typed", s.signed_name], ["IP address", s.ip || "Not recorded"],
-    ["Browser", s.user_agent || "Not recorded"], ["Document fingerprint", `SHA-256 ${s.snapshot_sha256}`],
+    ["Browser", s.user_agent || "Not recorded"], ["Work order fingerprint", `SHA-256 ${s.snapshot_sha256}`],
+    ...srcInfo.map((f, i) => [`Document ${i + 1}`, `${f.file_name}, ${f.pages} ${f.pages === 1 ? "page" : "pages"}, SHA-256 ${f.sha256 || "not recorded"}`]),
   ];
   for (const [k, v] of rows) {
     const ls = wrap(v || "", font, 9, W - 2 * M - 130);
@@ -309,14 +343,25 @@ export async function renderSignedWorkOrder(s, { PDFDocument, StandardFonts, rgb
   }
   y -= 10;
   section("How it was signed",
-    `The signer opened a one-time link emailed to ${s.signer_email}, reviewed this work order, agreed to sign electronically, typed their name and drew their signature. ` +
-    "The fingerprint is of the work order exactly as it was sent. Any change to the terms, lines or amounts would give a different fingerprint.");
+    `The signer opened a one-time link emailed to ${s.signer_email}, reviewed this work order${srcInfo.length ? " and the documents sent with it" : ""}, agreed to sign electronically, typed their name and drew their signature. ` +
+    "The fingerprints are of the work order and each document exactly as they were sent. Any change to them would give a different fingerprint.");
 
+  const total = srcPages.length + pages.length;
+  const signedLine = `${wo.wo_number}  |  Signed electronically by ${s.signed_name} on ${stamp(s.signed_at, tz)}`;
+  srcPages.forEach((p, i) => {
+    // A narrow band at the foot of each uploaded page: who signed it and when.
+    page = p;
+    const { width } = p.getSize();
+    const label = clean(`${signedLine}  |  Page ${i + 1} of ${total}`);
+    const sz = Math.min(7, ((width - 24) / font.widthOfTextAtSize(label, 7)) * 7);
+    p.drawRectangle({ x: 0, y: 0, width, height: 14, color: rgb(1, 1, 1), opacity: 0.92 });
+    p.drawText(label, { x: 12, y: 4.5, size: sz, font, color: mute });
+  });
   pages.forEach((p, i) => {
     page = p;
     page.drawLine({ start: { x: M, y: 40 }, end: { x: W - M, y: 40 }, thickness: 0.5, color: line });
     text(`${wo.wo_number} signed ${date(String(s.signed_at || "").slice(0, 10))}`, M, 28, { s: 7.5, c: mute });
-    text(`Page ${i + 1} of ${pages.length}`, W - M, 28, { s: 7.5, c: mute, right: true });
+    text(`Page ${srcPages.length + i + 1} of ${total}`, W - M, 28, { s: 7.5, c: mute, right: true });
   });
   return await pdf.save({ useObjectStreams: false });
 }

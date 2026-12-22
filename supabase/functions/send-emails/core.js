@@ -58,6 +58,26 @@ ${body ? `<p style="margin:0 0 16px;font-size:14px;line-height:1.5;white-space:p
 // A full link to the app's own site, nothing else.
 const okLink = (base, link) => typeof link === "string" && base.length > 8 && link.startsWith(base + "/") && /^https?:\/\/[^\s"'<>\\]+$/.test(link);
 
+// Files that go with an email to a subcontractor: the documents to sign, or the signed copy.
+// Each must still match its fingerprint. Together they stay under Gmail's size limit; past
+// that, none are attached and the signing page is where they are.
+const ATTACH_MAX = 15 * 1024 * 1024;
+async function attachmentsFor(env, list) {
+  const files = Array.isArray(list) ? list : [];
+  if (!files.length || files.reduce((a, f) => a + Number(f.size || 0), 0) > ATTACH_MAX) return [];
+  const out = [];
+  for (const f of files) {
+    const r = await fetch(`${env.url}/storage/v1/object/procurement-docs/${String(f.path).split("/").map(encodeURIComponent).join("/")}`, {
+      headers: { apikey: env.serviceKey, authorization: `Bearer ${env.serviceKey}` } });
+    if (!r.ok) throw new Error(`attachment ${r.status}`);
+    const content = new Uint8Array(await r.arrayBuffer());
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", content));
+    if (f.sha256 && Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("") !== f.sha256) throw new Error("attachment fingerprint mismatch");
+    out.push({ filename: oneLine(f.file_name, 120).replace(/[\\/:*?"<>|]+/g, "-") || "document.pdf", content, contentType: "application/pdf" });
+  }
+  return out;
+}
+
 // An email to someone outside the company. No notification settings footer: they have no account.
 export function buildOutboundEmail(e, from, base) {
   const name = oneLine(e.to_name, 80);
@@ -105,7 +125,11 @@ export async function handle(req, env, lib) {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e.to_email || "")) throw new Error("No valid email address");
       const base = String(e.app_url || "").replace(/\/+$/, "");
       if (e.link && !okLink(base, e.link)) throw new Error("The link isn't to this app");
-      await lib.sendMail(buildOutboundEmail(e, env.from, base));
+      const files = await attachmentsFor(env, e.attachments);
+      const tooBig = Array.isArray(e.attachments) && e.attachments.length > 0 && files.length === 0;
+      const mail = buildOutboundEmail(tooBig ? { ...e, body: `${e.body || ""}\n\nThe files are too large to attach to this email. Open them from the link below.` } : e, env.from, base);
+      if (files.length) mail.attachments = files;
+      await lib.sendMail(mail);
       oSent.push(e.id);
     } catch (err) {
       oFailed.push({ id: e.id, error: oneLine(err?.message || err, 300) });

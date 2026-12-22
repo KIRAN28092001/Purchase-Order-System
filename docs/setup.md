@@ -90,23 +90,35 @@ A work order is for a subcontractor: a vendor marked as one on its vendor page (
 
 Before a work order can be sent, the subcontractor needs three documents on its vendor page, none expired: a W-9, an insurance certificate with an expiry date and a license with an expiry date. If one is missing or expired, the send stops, nothing goes to the subcontractor, and the President, Vice President and the job's project manager get a notification and an email. People with those roles are found by role, so they must be active users with the `president` or `vice_president` role. Every day at 17:05 UTC, `run_work_order_compliance` checks subcontractors with sent or signed work orders and emails the same people once per change if a document has lapsed.
 
-Sending emails the signer a one-time link (`/sign#<token>`), good for `work_order_link_days` (30) days. Only a SHA-256 hash of the token is kept; the link itself is cleared from the email queue once the email is sent. The signing page is public and needs no account. It calls `supabase/functions/work-order-sign`, which uses the service key and only does four things: show the work order, sign, decline and download the signed PDF. Signing records the typed name, the drawn signature, the time, the IP address and the browser, stores a signed PDF with a signing record page under the work order's documents, emails the signer a copy, and notifies the sender and the project manager. Deploy it with JWT verification off:
+Each work order needs a document to sign: a PDF uploaded under "Document to sign" on the work order page, while it is a draft (or declined). It must open without a password. Sending stops until there is one. The signing email attaches it (if all files together are over 15 MB, they aren't attached and the email says to open them from the link), and the signing page lists it with an Open button. The work order snapshot keeps each file's SHA-256, and the signing function checks the stored file against it before showing it or building the signed PDF. The signed PDF is the uploaded pages, each stamped at the foot with the work order number, signer and time, then the work order summary with the signature, then the signing record with every fingerprint. Once sent, the document can't be removed or added to until the work order is recalled.
+
+Sending emails the signer a one-time link (`/sign#<token>`), good for `work_order_link_days` (30) days. Only a SHA-256 hash of the token is kept; the link itself is cleared from the email queue once the email is sent. The signing page is public and needs no account. It calls `supabase/functions/work-order-sign`, which uses the service key and only does five things: show the work order, open a document sent with it, sign, decline and download the signed PDF. Signing records the typed name, the drawn signature, the time, the IP address and the browser, stores the signed PDF under the work order's documents, emails it to the signer as an attachment, and notifies the sender and the project manager. Deploy it with JWT verification off:
 
 ```
 supabase functions deploy work-order-sign --no-verify-jwt --project-ref <project ref>
 ```
 
-Emails to subcontractors go through the same `send-emails` function and Gmail account as notification emails, so redeploy `send-emails` with this change too. The terms printed on work orders are under Settings, Company.
+Emails to subcontractors go through the same `send-emails` function and Gmail account as notification emails, so redeploy `send-emails` and `documents` with this change too. The terms printed on work orders are under Settings, Company.
 
 ## Security settings to change in the Supabase dashboard
 
-1. Authentication, Sign In / Providers: turn off "Allow new users to sign up". Add people under Authentication, Users, Add user (or invite them).
+1. Authentication, Sign In / Providers: turn off "Allow new users to sign up". Invite people from the app (Settings, Users, Invite people). Invites work with sign-ups turned off.
 2. Authentication, Passwords: minimum length 10, with lower case, upper case and numbers required. The app's set-password screen checks the same rule.
 3. Authentication, Passwords: leaked password protection, if the project is on the Pro plan or above. It isn't available on the Free plan.
 
 The live project has 1 and 2. See `docs/security-qa.md` for the review and what is left.
 
 New users start inactive with no role. An administrator activates them and assigns roles.
+
+### Inviting people
+
+Settings, Users, Invite people: an email, a name and the roles they should have. The `invite-user` Edge Function checks that the caller has `users.manage`, records the invite in `user_invites`, and asks Supabase Auth to send its invitation email (the "Invite user" template under Authentication, Emails; the link lands on the site URL). The person follows the link and chooses a password. Their account stays inactive: the people with `users.manage` get a notification and an email, and the person shows under "Waiting for approval" in Users. Approving gives them the invite's roles, or others ticked at that point, and emails them that they can sign in. Invites can be sent again or cancelled until approved. Someone who already has an account can't be invited. Deploy the function with JWT verification off (it checks the token itself):
+
+```
+supabase functions deploy invite-user --no-verify-jwt --project-ref <project ref>
+```
+
+Invitation and password reset links last 24 hours (Authentication, Emails, "Email OTP expiration", 86400 seconds on the live project).
 
 ## First administrator
 
