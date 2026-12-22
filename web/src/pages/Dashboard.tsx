@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { Shell } from "../components/Shell";
 import { POTable } from "../components/POTable";
-import { MiniCoverage } from "../components/Theatre";
+import { MiniCoverage, Pipeline } from "../components/Theatre";
 import { ErrorBox, Icon, Kpi, Loading } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { db, q, useLoad, type PoSummary, type ProjectSummary } from "../lib/data";
@@ -59,6 +59,7 @@ export function Dashboard() {
                 })}</tbody>
               </table></div>)}
           </div>
+          <div className="stack">
           <div className="card">
             <div className="card-h"><h3>Waiting for your approval</h3>{queue.length > 0 && <div className="acts"><Link to="/approvals" className="btn sm ghost">Open queue</Link></div>}</div>
             {queue.length === 0 ? <div className="empty">Nothing is waiting on you.</div> : (
@@ -71,6 +72,8 @@ export function Dashboard() {
                   </div>
                   <b className="num">{money(p.pending_amount)}</b>
                 </li>))}</ul>)}
+          </div>
+          <Pipeline pos={live} />
           </div>
         </div>
         <div className="card">

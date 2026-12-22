@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { Figure } from "./Figure";
 import { fdate } from "../lib/format";
 import { money } from "../lib/money";
@@ -108,6 +109,55 @@ export function MiniCoverage({ contract, committed, pending }: { contract: numbe
     <div className="mini-cov" title={`${money(committed, false)} committed, ${money(pending, false)} pending, of ${money(contract, false)}`}>
       <div className="cov-bar sm">{committed > 0 && <i className="c1" style={{ width: w(committed) }} />}{pending > 0 && <i className="c2" style={{ width: w(pending) }} />}<i className="c0" style={{ flex: 1 }} /></div>
       <span className={`pct num${committed > contract ? " bad" : ""}`}>{pct}</span>
+    </div>
+  );
+}
+
+// Where a set of POs stands, one segment per stage. Each segment opens the PO list on the
+// matching filter that the list already has.
+type PipePo = { status: string };
+const PIPE: [string, string, string, (s: string) => boolean][] = [
+  ["draft", "Drafts", "p0", (s) => s === "draft"],
+  ["review", "In review", "p1", (s) => s === "under_review"],
+  ["changes", "Changes asked", "p2", (s) => s === "revision_requested"],
+  ["open", "Open", "p3", (s) => ["approved", "issued", "partially_received"].includes(s)],
+  ["closed", "Closed", "p4", (s) => ["received", "closed"].includes(s)],
+];
+export function Pipeline({ pos }: { pos: PipePo[] }) {
+  const counts = PIPE.map(([k, l, c, f]) => ({ k, l, c, n: pos.filter((p) => f(p.status)).length }));
+  const total = counts.reduce((a, x) => a + x.n, 0);
+  return (
+    <div className="card pipeline">
+      <div className="card-h"><h3>PO pipeline</h3><div className="acts"><span className="faint num">{total} {total === 1 ? "PO" : "POs"}</span></div></div>
+      <div className="card-b">
+        {total === 0 ? <div className="faint">No purchase orders yet.</div> : <>
+          <div className="pipe-bar" role="img" aria-label={counts.map((x) => `${x.n} ${x.l.toLowerCase()}`).join(", ")}>
+            {counts.filter((x) => x.n > 0).map((x) => <i key={x.k} className={x.c} style={{ flexGrow: x.n }} />)}
+          </div>
+          <ul className="pipe-list">{counts.map((x) => (
+            <li key={x.k}><Link to={`/purchase-orders?g=${x.k}`}><i className={x.c} aria-hidden="true" /><span>{x.l}</span><b className="num">{x.n}</b></Link></li>))}</ul>
+        </>}
+      </div>
+    </div>
+  );
+}
+
+// How a project's committed money has moved: received, invoiced, paid.
+export function SpendFlow({ committed, received, invoiced, paid }: { committed: number; received: number; invoiced: number; paid: number }) {
+  const rows: [string, number][] = [["Committed", committed], ["Received", received], ["Invoiced", invoiced], ["Paid", paid]];
+  const base = Math.max(committed, received, invoiced, paid, 0);
+  return (
+    <div className="card spend">
+      <div className="card-h"><h3>Spend flow</h3><div className="acts"><span className="faint">Share of committed</span></div></div>
+      <div className="card-b">
+        <dl>{rows.map(([l, v], i) => (
+          <div key={l} style={{ "--i": i } as React.CSSProperties}>
+            <dt>{l}</dt>
+            <dd><span className="trk"><i style={{ width: base > 0 ? `${(v / base) * 100}%` : 0 }} /></span>
+              <Figure v={money(v, false)} className="num" />
+              <span className="pc num">{i === 0 || committed <= 0 ? "" : pctText(v / committed)}</span></dd>
+          </div>))}</dl>
+      </div>
     </div>
   );
 }

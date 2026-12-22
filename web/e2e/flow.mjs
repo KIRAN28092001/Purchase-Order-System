@@ -372,7 +372,8 @@ step("revision submitted; commitment unchanged");
 
 // The project budget shows the committed PO, the revision as pending, and takes an adjustment
 await openProject("24-117");
-const row01 = page.locator(".t tbody tr", { hasText: "01 " }).first();
+await page.waitForSelector("#sec-budget td[data-l='Budget']"); // the budget table loads after the page
+const row01 = page.locator("#sec-budget .t tbody tr", { hasText: "01 " }).first();
 const c01 = await row01.locator("td[data-l='Committed']").innerText();
 const p01 = await row01.locator("td[data-l='Pending']").innerText();
 console.log("budget 01: committed", c01, "pending", p01);

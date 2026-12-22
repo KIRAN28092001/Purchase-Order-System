@@ -103,6 +103,11 @@ Every figure and bar reads the rows the page already loads. Nothing is estimated
 - **Contract coverage** on the project page is one bar: committed in solid blue, pending approval hatched, and the rest of the contract in gray. Over the contract, a red mark shows where the contract ends. Below 10%, the percent keeps one decimal, so a real commitment never reads as 0%.
 - **Dashboard projects** carry the same bar in a compact form.
 
+- **PO pipeline** on the dashboard counts the POs you can see by stage: drafts, in review, changes asked, open and closed. Each stage opens the PO list on the filter it already has.
+- **Spend flow** on the project page shows committed, received, invoiced and paid side by side, each as a share of committed. Only people who can see project finances get it.
+
+The project page has a job eyebrow over the project name and a sticky row of section links (overview, budget, purchase orders). The links scroll to the section and don't change the address.
+
 Committed and pending are told apart by texture as well as color, and each bar has a legend with exact amounts.
 
 ## Accessibility
@@ -121,7 +126,7 @@ Committed and pending are told apart by texture as well as color, and each bar h
 | 3 | Procurement orbit sign-in | Done |
 | 4 | Workspace transitions and shared elements | Done |
 | 5 | Financial visual theatre: rolling figures, ledger strips, commitment bars, PO lifecycle | Done |
-| 6 | Dashboard and project workspace compositions | Re-skinned. Compositions next |
+| 6 | Dashboard and project workspace compositions | Done |
 | 7 | PO list, PO detail and PO form | Re-skinned. Document treatment next |
 | 8 | Receiving, vendors, invoices, payments, approvals, reports, settings | Re-skinned |
 | 9 | Performance, accessibility and responsive pass | Ongoing per phase |
