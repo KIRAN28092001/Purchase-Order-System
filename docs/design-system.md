@@ -44,10 +44,19 @@ The palette is "warm workshop": a dark stone frame, warm paper sheets and an amb
 
 ## Type
 
-- **Geist Variable** for everything, with tabular numerals on every figure (`.num`, `.v`, `.r`).
-- **Geist Mono Variable** for identifiers: PO numbers, job numbers, document codes and the logo.
-- Page titles are 30 px semibold at -0.028em. KPI figures are 28 px, and the lead figure is 34 px. Table headers are 10.5 px uppercase at +0.08em.
-- Both fonts are bundled with the app (`@fontsource-variable`), so the security policy can keep `font-src 'self'`.
+A warm editorial pairing, all self-hosted (the security policy allows fonts from the site only):
+
+| Role | Face | Used for |
+|---|---|---|
+| Display | Fraunces (variable: optical size, weight, softness) | Page titles, the sign-in title and card, dialog titles |
+| Text and UI | Schibsted Grotesk (variable weight, tabular figures) | Body copy, tables, buttons, section heads, money |
+| Mono | IBM Plex Mono 400 to 600 | PO numbers, eyebrows and small labels |
+
+- Large type is tracked tight: page titles at 36px and -0.026em, the sign-in title at -0.032em.
+- Body copy is 14px at 1.55, and paragraphs at 1.6. Table cells stay at 1.4 so lists stay dense.
+- Rank comes from weight and face before size. Section heads are the grotesk at 680, KPI figures at 640 to 700 with tight tracking, and labels small and open at 0.07 to 0.14em.
+- Fraunces runs with a little softness (SOFT 40). The sign-in title is softer still, with its "wonky" letterforms on and one word in italic.
+- Fraunces has no tabular figures, so numbers that line up (tables, KPIs, totals) always use the grotesk.
 
 ## Shape and depth
 
@@ -85,6 +94,8 @@ Easing curves: `--e-out` `cubic-bezier(.16,1,.3,1)` for arrivals, `--e-in` `cubi
 | Signing in | The sign-in stage falls away and the workspace comes forward. The side bar and top bar slide in |
 
 Before revealing the new screen, it waits up to about 0.4 s for that screen's data, so the header lands with its real title instead of a spinner. The side bar and top bar never animate during ordinary navigation. With reduced motion turned on, or in a browser without view transitions, navigation behaves exactly as it did before.
+
+The first block under each page header (the tab bar, KPI strip or first card) overlaps the header's lower edge. It has its own transition layer, `page-lead`, which paints above the header's and moves with the page. Before, the header covered it for the length of the transition and it popped back at the end. On a tab change it holds still, like the header.
 
 ## The sign-in film
 

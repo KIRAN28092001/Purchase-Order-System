@@ -209,45 +209,52 @@ table.t{font-size:13px}
 .top{view-transition-name:frame-top}
 .mbar{view-transition-name:frame-mbar}
 :root[data-hero] .ph{view-transition-name:hero}
+/* The first block under the header overlaps the header's lower edge. It gets its own layer
+   (painted above the header's) and moves with the page, so the header never covers it mid-transition. */
+.ph + *{view-transition-name:page-lead}
 ::view-transition-group(*){animation-duration:var(--d-page);animation-timing-function:var(--e-out)}
 ::view-transition-group(frame-side),::view-transition-group(frame-top),::view-transition-group(frame-mbar){animation:none}
 ::view-transition-old(frame-side),::view-transition-old(frame-top),::view-transition-old(frame-mbar){animation:none;opacity:0}
 ::view-transition-new(frame-side),::view-transition-new(frame-top),::view-transition-new(frame-mbar){animation:none}
 ::view-transition-group(nav-ind){animation-duration:var(--d-shared);animation-timing-function:var(--e-move)}
-::view-transition-old(root){animation:var(--d-page) var(--e-in) both vt-old}
-::view-transition-new(root){animation:var(--d-page) var(--e-out) both vt-new}
+::view-transition-old(root),::view-transition-old(page-lead){animation:var(--d-page) var(--e-in) both vt-old}
+::view-transition-new(root),::view-transition-new(page-lead){animation:var(--d-page) var(--e-out) both vt-new}
 ::view-transition-old(page-head){animation:calc(var(--d-page) * .5) var(--e-in) both head-out}
 ::view-transition-new(page-head){animation:var(--d-page) var(--e-out) calc(var(--d-page) * .18) both head-in}
 ::view-transition-image-pair(page-head),::view-transition-image-pair(hero){overflow:hidden}
 ::view-transition-old(page-head),::view-transition-new(page-head){height:100%;object-fit:none;object-position:left bottom}
 
 /* deeper: the next screen comes toward you; the current one recedes */
-:root[data-vt=deeper]::view-transition-old(root){animation-name:recede}
-:root[data-vt=deeper]::view-transition-new(root){animation-name:approach}
+:root[data-vt=deeper]::view-transition-old(root),:root[data-vt=deeper]::view-transition-old(page-lead){animation-name:recede}
+:root[data-vt=deeper]::view-transition-new(root),:root[data-vt=deeper]::view-transition-new(page-lead){animation-name:approach}
 /* back out: the reverse */
-:root[data-vt=back]::view-transition-old(root){animation-name:withdraw}
-:root[data-vt=back]::view-transition-new(root){animation-name:return}
+:root[data-vt=back]::view-transition-old(root),:root[data-vt=back]::view-transition-old(page-lead){animation-name:withdraw}
+:root[data-vt=back]::view-transition-new(root),:root[data-vt=back]::view-transition-new(page-lead){animation-name:return}
 /* sideways between sections */
-:root[data-vt=right]::view-transition-old(root){animation-name:out-left}
-:root[data-vt=right]::view-transition-new(root){animation-name:in-right}
-:root[data-vt=left]::view-transition-old(root){animation-name:out-right}
-:root[data-vt=left]::view-transition-new(root){animation-name:in-left}
+:root[data-vt=right]::view-transition-old(root),:root[data-vt=right]::view-transition-old(page-lead){animation-name:out-left}
+:root[data-vt=right]::view-transition-new(root),:root[data-vt=right]::view-transition-new(page-lead){animation-name:in-right}
+:root[data-vt=left]::view-transition-old(root),:root[data-vt=left]::view-transition-old(page-lead){animation-name:out-right}
+:root[data-vt=left]::view-transition-new(root),:root[data-vt=left]::view-transition-new(page-lead){animation-name:in-left}
 /* tabs on one screen: the header holds still, only the content changes */
 :root[data-vt=tab]::view-transition-group(page-head){animation:none}
 :root[data-vt=tab]::view-transition-old(page-head){animation:none;opacity:0}
 :root[data-vt=tab]::view-transition-new(page-head){animation:none}
 :root[data-vt=tab]::view-transition-old(root){animation:160ms var(--e-in) both vt-old}
 :root[data-vt=tab]::view-transition-new(root){animation:var(--d-tab) var(--e-out) both tab-in}
+/* on a tab change the tab bar (or whatever sits under the header) holds still, like the header */
+:root[data-vt=tab]::view-transition-group(page-lead){animation:none}
+:root[data-vt=tab]::view-transition-old(page-lead){animation:none;opacity:0}
+:root[data-vt=tab]::view-transition-new(page-lead){animation:none}
 
 /* entering a project, PO or vendor: the row pressed grows into the new header */
 ::view-transition-group(hero){animation-duration:var(--d-entry);animation-timing-function:var(--e-move);background:var(--ink-900);border-radius:12px;box-shadow:var(--shadow-lg)}
 ::view-transition-old(hero){animation:calc(var(--d-entry) * .35) var(--e-in) both fade-out;height:100%;object-fit:none;object-position:left center}
 ::view-transition-new(hero){animation:calc(var(--d-entry) * .6) var(--e-out) calc(var(--d-entry) * .32) both fade-in;height:100%;object-fit:none;object-position:left bottom}
-:root[data-hero]::view-transition-new(root){animation:var(--d-entry) var(--e-out) both approach-late}
+:root[data-hero]::view-transition-new(root),:root[data-hero]::view-transition-new(page-lead){animation:var(--d-entry) var(--e-out) both approach-late}
 
 /* signing in: the stage falls away and the workspace comes forward */
-:root[data-vt=enter]::view-transition-old(root){animation:var(--d-cinema) var(--e-in) both fly-through}
-:root[data-vt=enter]::view-transition-new(root){animation:var(--d-cinema) var(--e-out) calc(var(--d-cinema) * .25) both arrive}
+:root[data-vt=enter]::view-transition-old(root),:root[data-vt=enter]::view-transition-old(page-lead){animation:var(--d-cinema) var(--e-in) both fly-through}
+:root[data-vt=enter]::view-transition-new(root),:root[data-vt=enter]::view-transition-new(page-lead){animation:var(--d-cinema) var(--e-out) calc(var(--d-cinema) * .25) both arrive}
 :root[data-vt=enter]::view-transition-new(frame-side){animation:var(--d-cinema) var(--e-out) calc(var(--d-cinema) * .3) both side-in}
 :root[data-vt=enter]::view-transition-new(frame-top){animation:var(--d-cinema) var(--e-out) calc(var(--d-cinema) * .35) both top-in}
 
