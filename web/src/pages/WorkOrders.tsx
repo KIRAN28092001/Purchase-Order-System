@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Shell } from "../components/Shell";
 import { Badge, Empty, ErrorBox, Field, Icon, Loading, Modal, PageLoading, useToast } from "../components/ui";
-import { DocumentsCard, openDoc, type Doc } from "../components/Documents";
+import { AttachModal, DocumentsCard, fsize, openDoc, type Doc } from "../components/Documents";
 import { useAuth } from "../lib/auth";
 import { db, loadPeople, q, useLoad, type Compliance, type CostCode, type Profile, type Project, type Vendor, type WorkOrder,
   type WorkOrderLine, type WorkOrderSummary } from "../lib/data";
@@ -304,7 +304,7 @@ export function WODetailPage() {
   const { id = "" } = useParams();
   const [sp, setSp] = useSearchParams();
   const toast = useToast();
-  const [dialog, setDialog] = useState<null | "send" | "recall" | "void" | "complete">(null);
+  const [dialog, setDialog] = useState<null | "send" | "recall" | "void" | "complete" | "upload">(null);
   const { data, error, loading, reload } = useLoad(async () => {
     const wo = await q<WorkOrder>(db.from("work_orders").select("*").eq("id", id).single());
     const [lines, project, vendor, codes, people, sigs, actions, history, comp, pdfs] = await Promise.all([
@@ -317,9 +317,11 @@ export function WODetailPage() {
       rpc<Actions>("work_order_actions", { p_wo: id }),
       rpc<History[]>("work_order_history", { p_wo: id }),
       rpc<Compliance>("vendor_compliance", { p_vendor: wo.vendor_id }),
-      q<Doc[]>(db.from("documents").select("*").eq("entity_type", "work_order").eq("entity_id", id).eq("category", "work_order_pdf")),
+      q<Doc[]>(db.from("documents").select("*").eq("entity_type", "work_order").eq("entity_id", id)
+        .in("category", ["work_order_pdf", "signing_document"]).eq("status", "active").order("created_at")),
     ]);
-    return { wo, lines, project, vendor, codes: Object.fromEntries(codes.map((c) => [c.id, c])), people, sigs, actions, history, comp, pdf: pdfs[0] || null };
+    return { wo, lines, project, vendor, codes: Object.fromEntries(codes.map((c) => [c.id, c])), people, sigs, actions, history, comp,
+      pdf: pdfs.find((d) => d.category === "work_order_pdf") || null, toSign: pdfs.filter((d) => d.category === "signing_document") };
   }, [id]);
 
   useEffect(() => {
@@ -328,7 +330,8 @@ export function WODetailPage() {
 
   if (loading && !data) return <Shell crumbs={[["Work Orders", "/work-orders"], ["Loading"]]}><PageLoading /></Shell>;
   if (error || !data) return <Shell crumbs={[["Work Orders", "/work-orders"], ["Not found"]]}><ErrorBox msg={error || "Work order not found, or you don't have access to it."} /></Shell>;
-  const { wo, lines, project, vendor, codes, people, sigs, actions, history, comp, pdf } = data;
+  const { wo, lines, project, vendor, codes, people, sigs, actions, history, comp, pdf, toSign } = data;
+  const openFile = (d: Doc) => openDoc(d.storage_path).catch((e) => toast(errText(e), true));
   const p = (uid?: string | null) => personName(people[uid || ""] as Profile | undefined) || "Unknown";
   const last = sigs[0];
 
@@ -376,6 +379,23 @@ export function WODetailPage() {
           </div>
           {wo.scope_of_work && <div className="card doc-card"><div className="card-h"><h2>Scope of work</h2></div>
             <div className="card-b" style={{ whiteSpace: "pre-line", fontSize: 13.5, lineHeight: 1.55 }}>{wo.scope_of_work}</div></div>}
+          <div className="card no-print">
+            <div className="card-h"><h2>Document to sign</h2>
+              {actions.edit && <div className="acts no-print"><button className="btn sm" onClick={() => setDialog("upload")}><Icon n="plus" />Upload PDF</button></div>}</div>
+            {toSign.length === 0 ? <div className="empty">{actions.edit
+              ? "Upload the PDF the subcontractor should sign. It is attached to the signing email, and their signature is added to it."
+              : "No document was uploaded."}</div> : (
+              <ul className="list">{toSign.map((d) => (
+                <li key={d.id}>
+                  <span className="docic" aria-hidden="true">PDF</span>
+                  <div className="m" style={{ minWidth: 0 }}>
+                    <div className="t1"><a href="#" className="idlink" onClick={(e) => { e.preventDefault(); openFile(d); }}>{d.title || d.file_name}</a></div>
+                    <div className="t2">{fsize(d.size_bytes)} · added {fdate(d.created_at)}{d.uploaded_by && people[d.uploaded_by] && <> by {p(d.uploaded_by)}</>}</div>
+                  </div>
+                </li>))}</ul>)}
+            {toSign.length > 0 && !actions.edit && wo.status !== "draft" && <p className="faint" style={{ fontSize: 12.5, margin: 0, padding: "0 16px 14px" }}>
+              This is what was sent for signature. To change it, recall the work order first.</p>}
+          </div>
           <div className="card doc-card">
             <div className="card-h"><h2>Lines</h2><div className="acts"><span className="faint num">{lines.length} {lines.length === 1 ? "line" : "lines"}</span></div></div>
             <div className="tw"><table className="t cards">
@@ -395,7 +415,7 @@ export function WODetailPage() {
             </div>
           </div>
           <div className="no-print"><DocumentsCard filter={{ entity_type: "work_order", entity_id: wo.id }} people={people} labels={{}} reloadKey={data}
-            targets={[{ entity_type: "work_order", entity_id: wo.id, label: wo.wo_number }]}
+            targets={[{ entity_type: "work_order", entity_id: wo.id, label: wo.wo_number }]} onChanged={reload}
             note="The signed work order is stored here when the subcontractor signs. It can't be changed or removed." /></div>
         </div>
         <div className="stack no-print">
@@ -428,15 +448,17 @@ export function WODetailPage() {
           </div>
         </div>
       </div>
-      {dialog === "send" && <SendModal wo={wo} vendor={vendor} comp={comp} onClose={() => setDialog(null)} onDone={() => { setDialog(null); reload(); }} />}
-      {dialog && dialog !== "send" && <ActionModal kind={dialog} wo={wo} onClose={() => setDialog(null)} onDone={() => { setDialog(null); reload(); }} />}
+      {dialog === "upload" && <AttachModal only="signing_document" targets={[{ entity_type: "work_order", entity_id: wo.id, label: wo.wo_number }]}
+        onClose={() => setDialog(null)} onDone={(n) => { setDialog(null); toast(`${n} uploaded`); reload(); }} />}
+      {dialog === "send" && <SendModal wo={wo} vendor={vendor} comp={comp} toSign={toSign} onClose={() => setDialog(null)} onDone={() => { setDialog(null); reload(); }} />}
+      {(dialog === "recall" || dialog === "void" || dialog === "complete") && <ActionModal kind={dialog} wo={wo} onClose={() => setDialog(null)} onDone={() => { setDialog(null); reload(); }} />}
     </Shell>
   );
 }
 
 const listNames = (n: string[]) => n.length < 2 ? n.join("") : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
 
-function SendModal({ wo, vendor, comp, onClose, onDone }: { wo: WorkOrder; vendor: Vendor; comp: Compliance; onClose: () => void; onDone: () => void }) {
+function SendModal({ wo, vendor, comp, toSign, onClose, onDone }: { wo: WorkOrder; vendor: Vendor; comp: Compliance; toSign: Doc[]; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const [name, setName] = useState(wo.signer_name || vendor.contact_name || "");
   const [email, setEmail] = useState(wo.signer_email || vendor.email || "");
@@ -452,6 +474,10 @@ function SendModal({ wo, vendor, comp, onClose, onDone }: { wo: WorkOrder; vendo
       else setBlocked({ problems: r.problems || [], notified: r.notified || [] });
     } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
   };
+  if (toSign.length === 0) return (
+    <Modal title={`Send ${wo.wo_number} for signature`} onClose={onClose} footer={<button className="btn pri" onClick={onClose}>Close</button>}>
+      <p style={{ margin: 0 }}>Upload the document to sign first. Use <b>Upload PDF</b> in the Document to sign section on this page.</p>
+    </Modal>);
   if (blocked) return (
     <Modal title={`${wo.wo_number} wasn't sent`} onClose={onDone} footer={<><Link className="btn" to={`/vendors/${vendor.id}`}>Open {vendor.name}</Link><button className="btn pri" onClick={onDone}>Close</button></>}>
       <div className="err" role="alert" style={{ marginBottom: 12 }}>{vendor.name} has no active documentation for:</div>
@@ -463,7 +489,7 @@ function SendModal({ wo, vendor, comp, onClose, onDone }: { wo: WorkOrder; vendo
   return (
     <Modal title={`Send ${wo.wo_number} for signature`} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy || name.trim().length < 2 || !email.includes("@")} onClick={send}>{busy ? "Sending" : "Send"}</button></>}>
-      <p className="muted" style={{ marginTop: 0 }}>The signer gets an email with a private link. They review the work order, then sign it or decline it. The total, {money(wo.total)}, counts against the job budget from now on.</p>
+      <p className="muted" style={{ marginTop: 0 }}>The signer gets an email with {toSign.length === 1 ? `${toSign[0].title || toSign[0].file_name} attached` : `${toSign.length} documents attached`} and a private link. They review it, then sign or decline online. The total, {money(wo.total)}, counts against the job budget from now on.</p>
       {!comp.ok && <div className="callout amber" style={{ marginTop: 0, marginBottom: 12 }}>Some required documents aren't current. If you send, it will be stopped and the President, Vice President and project manager will be emailed.</div>}
       <div className="stack">
         <Field label="Signer name" req><input className="inp" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></Field>

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { LoginFilm } from "../components/LoginFilm";
 import { useAuth } from "../lib/auth";
 import { enterWorkspace, holdLogin } from "../lib/motion";
-import { errText, supabase } from "../lib/supabase";
+import { errText, rpc, supabase } from "../lib/supabase";
 
 // Every screen before the workspace shares the stage: the three-stage procurement film and a
 // short statement on the left, the panel on the right.
@@ -96,10 +96,15 @@ export function Login() {
 
 export function Pending() {
   const { access, signOut, refresh } = useAuth();
+  const [asked, setAsked] = useState(false);
+  // Someone who came from an invitation: let the approvers know they're waiting (once).
+  useEffect(() => { rpc<boolean>("request_approval").then(setAsked, () => {}); }, []);
   return (
-    <AuthCard title="Waiting for access">
+    <AuthCard title="Waiting for approval">
       <p className="muted" style={{ marginTop: 0 }}>
-        You're signed in as <b>{access?.email}</b>. An administrator needs to activate your account and give you a role before you can use the system.
+        You're signed in as <b>{access?.email}</b>. {asked
+          ? "Your password is set. An administrator has been told and needs to approve your account. You'll get an email when it's done."
+          : "An administrator needs to activate your account and give you a role before you can use the system."}
       </p>
       <div style={{ display: "flex", gap: 8 }}>
         <button className="btn pri" onClick={refresh}>Check again</button>
@@ -120,7 +125,7 @@ export function NotConfigured() {
 }
 
 export function SetPassword() {
-  const { doneRecovering } = useAuth();
+  const { doneRecovering, invited, session } = useAuth();
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [busy, setBusy] = useState(false);
@@ -136,7 +141,8 @@ export function SetPassword() {
     if (error) setErr(errText(error)); else doneRecovering();
   };
   return (
-    <AuthCard title="Set a new password">
+    <AuthCard title={invited ? "Choose your password" : "Set a new password"}
+      lead={invited ? `Welcome to MCA Procurement. You'll sign in as ${session?.user.email || "this email address"} with the password you choose here.` : undefined}>
       <form onSubmit={submit} className="stack">
         <div className="f"><label htmlFor="np">New password</label>
           <input id="np" className="inp" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>

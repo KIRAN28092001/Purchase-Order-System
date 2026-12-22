@@ -4,9 +4,9 @@ import { Shell } from "../components/Shell";
 import { Badge, Empty, ErrorBox, Field, Icon, Loading, Modal, useToast } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { db, loadPeople, q, useLoad, type CostCode, type Department, type Profile } from "../lib/data";
-import { fdate, personName } from "../lib/format";
+import { fdate, fdatetime, personName } from "../lib/format";
 import { money, toCents } from "../lib/money";
-import { errText, rpc } from "../lib/supabase";
+import { edgeFn, errText, rpc } from "../lib/supabase";
 
 type Role = { id: string; name: string; description: string | null; company_wide: boolean };
 
@@ -32,48 +32,179 @@ export function SettingsPage() {
 }
 
 // ---------------- users ----------------
+type Invite = { id: string; email: string; full_name: string; roles: string[]; user_id: string | null; invited_by_name: string | null;
+  invited_at: string; last_sent_at: string | null; send_count: number; last_error: string | null; accepted: boolean };
+
 function Users() {
+  const toast = useToast();
   const [editing, setEditing] = useState<Profile | null>(null);
+  const [inviting, setInviting] = useState<Invite | "new" | null>(null);
+  const [cancelling, setCancelling] = useState<Invite | null>(null);
+  const [approving, setApproving] = useState<Invite | null>(null);
   const [show, setShow] = useState<"all" | "waiting">("all");
   const { data, error, loading, reload } = useLoad(async () => {
-    const [people, roles, ur, depts] = await Promise.all([
+    const [people, roles, ur, depts, invites] = await Promise.all([
       loadPeople(),
       q<Role[]>(db.from("roles").select("id,name,description,company_wide").order("name")),
       q<{ user_id: string; role_id: string }[]>(db.from("user_roles").select("user_id,role_id")),
       q<Department[]>(db.from("departments").select("*").order("name")),
+      rpc<Invite[]>("admin_invites"),
     ]);
     const byUser: Record<string, string[]> = {};
     for (const r of ur) (byUser[r.user_id] ||= []).push(r.role_id);
-    return { people: Object.values(people), roles, byUser, depts };
+    return { people: Object.values(people), roles, byUser, depts, invites };
   }, []);
   if (loading && !data) return <Loading />;
   if (error || !data) return <ErrorBox msg={error || ""} retry={reload} />;
   const roleName = Object.fromEntries(data.roles.map((r) => [r.id, r.name]));
+  const open = data.invites.filter((i) => !i.accepted);
+  const ready = data.invites.filter((i) => i.accepted);
+  const invitedIds = new Set(data.invites.map((i) => i.user_id).filter(Boolean));
   const waiting = data.people.filter((p) => !p.is_active);
-  const rows = show === "waiting" ? waiting : data.people;
+  const rows = (show === "waiting" ? waiting : data.people).filter((p) => !invitedIds.has(p.id));
   return (
-    <div className="card">
-      <div className="toolbar">
-        <div className="seg"><button className={show === "all" ? "on" : ""} onClick={() => setShow("all")}>All users</button>
-          <button className={show === "waiting" ? "on" : ""} onClick={() => setShow("waiting")}>Inactive ({waiting.length})</button></div>
-        <div className="sp" /><span className="faint" style={{ fontSize: 12.5 }}>New sign-ups start inactive with no role.</span>
-      </div>
-      {rows.length === 0 ? <Empty>No users here.</Empty> : (
+    <div className="stack">
+      {ready.length > 0 && <div className="card">
+        <div className="card-h"><h2>Waiting for approval</h2><div className="acts"><span className="faint" style={{ fontSize: 12.5 }}>Accepted the invitation and chose a password</span></div></div>
         <div className="tw"><table className="t cards">
-          <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Status</th><th>Joined</th><th><span className="sr">Actions</span></th></tr></thead>
-          <tbody>{rows.map((p) => (
-            <tr key={p.id}>
-              <td data-l="Name">{p.full_name || <span className="faint">No name</span>}{p.job_title && <div className="faint" style={{ fontSize: 12 }}>{p.job_title}</div>}</td>
-              <td data-l="Email" className="desc">{p.email}</td>
-              <td data-l="Roles">{(data.byUser[p.id] || []).map((r) => roleName[r]).join(", ") || <span className="faint">None</span>}</td>
-              <td data-l="Status">{p.is_active ? <Badge s="active" /> : <Badge s="pending" text="Inactive" />}</td>
-              <td data-l="Joined">{fdate(p.created_at)}</td>
-              <td className="r"><button className="btn sm" onClick={() => setEditing(p)}>Edit</button></td>
+          <thead><tr><th>Name</th><th>Email</th><th>Roles asked for</th><th>Invited</th><th><span className="sr">Actions</span></th></tr></thead>
+          <tbody>{ready.map((i) => (
+            <tr key={i.id}>
+              <td data-l="Name">{i.full_name}</td>
+              <td data-l="Email" className="desc">{i.email}</td>
+              <td data-l="Roles asked for">{i.roles.map((r) => roleName[r] || r).join(", ")}</td>
+              <td data-l="Invited">{fdate(i.invited_at)}{i.invited_by_name && <div className="faint" style={{ fontSize: 12 }}>by {i.invited_by_name}</div>}</td>
+              <td className="r" style={{ whiteSpace: "nowrap" }}>
+                <button className="btn pri sm" onClick={() => setApproving(i)}>Approve</button>{" "}
+                <button className="btn sm ghost" onClick={() => setCancelling(i)}>Turn down</button></td>
             </tr>))}</tbody>
-        </table></div>)}
+        </table></div>
+      </div>}
+      {open.length > 0 && <div className="card">
+        <div className="card-h"><h2>Invited</h2><div className="acts"><span className="faint" style={{ fontSize: 12.5 }}>Waiting for them to choose a password</span></div></div>
+        <div className="tw"><table className="t cards">
+          <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Invited</th><th><span className="sr">Actions</span></th></tr></thead>
+          <tbody>{open.map((i) => (
+            <tr key={i.id}>
+              <td data-l="Name">{i.full_name}</td>
+              <td data-l="Email" className="desc">{i.email}</td>
+              <td data-l="Roles">{i.roles.map((r) => roleName[r] || r).join(", ")}</td>
+              <td data-l="Invited">{i.last_sent_at ? fdatetime(i.last_sent_at) : fdate(i.invited_at)}{i.invited_by_name && <div className="faint" style={{ fontSize: 12 }}>by {i.invited_by_name}{i.send_count > 1 ? `, sent ${i.send_count} times` : ""}</div>}
+                {i.last_error && <div className="err" style={{ fontSize: 12, marginTop: 4 }}>{i.last_error}</div>}</td>
+              <td className="r" style={{ whiteSpace: "nowrap" }}>
+                <button className="btn sm" onClick={() => setInviting(i)}>Resend</button>{" "}
+                <button className="btn sm ghost" onClick={() => setCancelling(i)}>Cancel invite</button></td>
+            </tr>))}</tbody>
+        </table></div>
+      </div>}
+      <div className="card">
+        <div className="toolbar">
+          <div className="seg"><button className={show === "all" ? "on" : ""} onClick={() => setShow("all")}>All users</button>
+            <button className={show === "waiting" ? "on" : ""} onClick={() => setShow("waiting")}>Inactive ({waiting.filter((p) => !invitedIds.has(p.id)).length})</button></div>
+          <div className="sp" />
+          <button className="btn pri sm" onClick={() => setInviting("new")}><Icon n="plus" />Invite people</button>
+        </div>
+        {rows.length === 0 ? <Empty>No users here.</Empty> : (
+          <div className="tw"><table className="t cards">
+            <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Status</th><th>Joined</th><th><span className="sr">Actions</span></th></tr></thead>
+            <tbody>{rows.map((p) => (
+              <tr key={p.id}>
+                <td data-l="Name">{p.full_name || <span className="faint">No name</span>}{p.job_title && <div className="faint" style={{ fontSize: 12 }}>{p.job_title}</div>}</td>
+                <td data-l="Email" className="desc">{p.email}</td>
+                <td data-l="Roles">{(data.byUser[p.id] || []).map((r) => roleName[r]).join(", ") || <span className="faint">None</span>}</td>
+                <td data-l="Status">{p.is_active ? <Badge s="active" /> : <Badge s="pending" text="Inactive" />}</td>
+                <td data-l="Joined">{fdate(p.created_at)}</td>
+                <td className="r"><button className="btn sm" onClick={() => setEditing(p)}>Edit</button></td>
+              </tr>))}</tbody>
+          </table></div>)}
+        <p className="faint" style={{ fontSize: 12.5, margin: 0, padding: "10px 16px 14px" }}>Everyone starts inactive. Invited people get access once you approve them, after they choose a password.</p>
+      </div>
       {editing && <UserForm user={editing} roles={data.roles} depts={data.depts} current={data.byUser[editing.id] || []}
         onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+      {inviting && <InviteForm invite={inviting === "new" ? null : inviting} roles={data.roles} depts={data.depts}
+        onClose={() => setInviting(null)} onSent={(email, again) => { setInviting(null); toast(again ? `Invitation sent again to ${email}` : `Invitation sent to ${email}`); reload(); }} />}
+      {cancelling && <Modal title={cancelling.accepted ? `Turn down ${cancelling.full_name}` : `Cancel the invite to ${cancelling.email}`} onClose={() => setCancelling(null)}
+        footer={<><button className="btn" onClick={() => setCancelling(null)}>Back</button>
+          <button className="btn danger" onClick={async () => {
+            try { await rpc("cancel_user_invite", { p_invite: cancelling.id }); toast(cancelling.accepted ? "Turned down" : "Invite cancelled"); setCancelling(null); reload(); }
+            catch (e) { toast(errText(e), true); }
+          }}>{cancelling.accepted ? "Turn down" : "Cancel invite"}</button></>}>
+        <p style={{ margin: 0 }}>Their account stays inactive with no roles, so they can't see anything. You can invite them again later.</p>
+      </Modal>}
+      {approving && <ApproveForm invite={approving} roles={data.roles} onClose={() => setApproving(null)}
+        onDone={() => { toast(`${approving.full_name} approved`); setApproving(null); reload(); }} />}
     </div>
+  );
+}
+
+function ApproveForm({ invite, roles, onClose, onDone }: { invite: Invite; roles: Role[]; onClose: () => void; onDone: () => void }) {
+  const [sel, setSel] = useState<string[]>(invite.roles);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const run = async () => {
+    if (sel.length === 0) { setErr("Choose at least one role."); return; }
+    setBusy(true); setErr("");
+    try { await rpc("approve_user_invite", { p_invite: invite.id, p_roles: sel }); onDone(); }
+    catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={`Approve ${invite.full_name}`} onClose={onClose} wide
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy} onClick={run}>{busy ? "Approving" : "Approve"}</button></>}>
+      <p className="muted" style={{ marginTop: 0 }}>{invite.email} gets access with these roles and an email saying they can sign in. The roles from the invite are ticked; change them if needed.</p>
+      <div className="grid g2" style={{ gap: 8 }}>
+        {roles.map((r) => (
+          <label key={r.id} className="check" style={{ alignItems: "flex-start" }}>
+            <input type="checkbox" checked={sel.includes(r.id)} onChange={(e) => setSel(e.target.checked ? [...sel, r.id] : sel.filter((x) => x !== r.id))} />
+            <span><b>{r.name}</b>{r.company_wide && <span className="faint"> · all projects</span>}{r.description && <div className="faint" style={{ fontSize: 12 }}>{r.description}</div>}</span>
+          </label>))}
+      </div>
+      {err && <div className="err" role="alert" style={{ marginTop: 14 }}>{err}</div>}
+    </Modal>
+  );
+}
+
+function InviteForm({ invite, roles, depts, onClose, onSent }: {
+  invite: Invite | null; roles: Role[]; depts: Department[]; onClose: () => void; onSent: (email: string, again: boolean) => void;
+}) {
+  const [f, setF] = useState({ email: invite?.email || "", full_name: invite?.full_name || "", job_title: "", department_id: "" });
+  const [sel, setSel] = useState<string[]>(invite?.roles || []);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const send = async () => {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim())) { setErr("Enter a valid email address."); return; }
+    if (f.full_name.trim().length < 2) { setErr("Enter their name."); return; }
+    if (sel.length === 0) { setErr("Choose at least one role."); return; }
+    setBusy(true); setErr("");
+    try {
+      const r = await edgeFn<{ email: string; again: boolean }>("invite-user", { email: f.email.trim(), full_name: f.full_name.trim(), roles: sel,
+        job_title: f.job_title.trim() || null, department_id: f.department_id || null });
+      onSent(r.email, r.again);
+    } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={invite ? `Send the invite to ${invite.email} again` : "Invite people"} onClose={onClose} wide
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy} onClick={send}>{busy ? "Sending" : "Send invitation"}</button></>}>
+      <p className="muted" style={{ marginTop: 0 }}>For people at MC Aquatic Construction. They get an email with a link and choose a password. Then you approve them here,
+        and they get access with the roles you pick. Subcontractors don't need an account: they sign work orders from the link in their email.</p>
+      <div className="fg" style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}>
+        <Field label="Email" req><input className="inp" type="email" value={f.email} maxLength={254} readOnly={Boolean(invite)} autoFocus={!invite}
+          onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+        <Field label="Full name" req><input className="inp" value={f.full_name} maxLength={120} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></Field>
+        <Field label="Job title"><input className="inp" value={f.job_title} maxLength={120} onChange={(e) => setF({ ...f, job_title: e.target.value })} /></Field>
+        {depts.length > 0 ? <Field label="Department"><select className="sel" style={{ width: "100%" }} value={f.department_id} onChange={(e) => setF({ ...f, department_id: e.target.value })}>
+          <option value="">None</option>{depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field> : <div />}
+      </div>
+      <h3 style={{ margin: "18px 0 8px" }}>Roles</h3>
+      <div className="grid g2" style={{ gap: 8 }}>
+        {roles.map((r) => (
+          <label key={r.id} className="check" style={{ alignItems: "flex-start" }}>
+            <input type="checkbox" checked={sel.includes(r.id)} onChange={(e) => setSel(e.target.checked ? [...sel, r.id] : sel.filter((x) => x !== r.id))} />
+            <span><b>{r.name}</b>{r.company_wide && <span className="faint"> · all projects</span>}{r.description && <div className="faint" style={{ fontSize: 12 }}>{r.description}</div>}</span>
+          </label>))}
+      </div>
+      <p className="faint" style={{ fontSize: 12.5 }}>Roles without "all projects" only see projects they are added to as a member.</p>
+      {err && <div className="err" role="alert" style={{ marginTop: 14 }}>{err}</div>}
+    </Modal>
   );
 }
 

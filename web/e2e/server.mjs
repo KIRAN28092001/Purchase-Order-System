@@ -10,6 +10,7 @@ import { handle } from "../../supabase/functions/documents/core.js";
 import { handle as sendEmails } from "../../supabase/functions/send-emails/core.js";
 import { handle as mcp } from "../../supabase/functions/mcp/core.js";
 import { handle as woSign } from "../../supabase/functions/work-order-sign/core.js";
+import { handle as inviteUser } from "../../supabase/functions/invite-user/core.js";
 
 const pdfLib = createRequire(import.meta.url)("pdf-lib");
 
@@ -49,6 +50,7 @@ const STORE = path.join(path.dirname(DIST), "storage");
 const SERVICE = sign({ role: "service_role", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 86400 });
 const OUTBOX = [];
 const ENV = { url: `http://localhost:${PORT}`, anonKey: "local-test-anon", serviceKey: SERVICE };
+const BASE_URL = `http://localhost:${PORT}`;
 const objPath = (p) => decodeURIComponent(p).split("/").filter(Boolean);
 async function storage(req, res, url) {
   const parts = url.pathname.replace(/^\/storage\/v1\/object\//, "").split("/");
@@ -99,7 +101,27 @@ http.createServer(async (req, res) => {
     }
     if (p === "user") {
       const c = verify((req.headers.authorization || "").replace(/^Bearer /, ""));
-      return c ? json(res, 200, userObj(c.sub, c.email)) : json(res, 401, { msg: "invalid JWT" });
+      if (!c) return json(res, 401, { msg: "invalid JWT" });
+      // Setting a password from an invitation: the account counts as accepted from here.
+      if (req.method === "PUT") psql("update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()), last_sign_in_at = now() where id = :'u'", { u: c.sub });
+      return json(res, 200, userObj(c.sub, c.email));
+    }
+    if (p === "invite") {
+      // Supabase Auth's invite: service key only. Makes the account (the new-user trigger runs)
+      // and emails a link that signs them in, with type=invite after #.
+      const c = verify((req.headers.authorization || "").replace(/^Bearer /, ""));
+      if (c?.role !== "service_role") return json(res, 401, { msg: "service role only" });
+      const b = JSON.parse(body || "{}");
+      const email = String(b.email || "").toLowerCase();
+      if (psql("select count(*) from auth.users where email = :'e' and email_confirmed_at is not null", { e: email }) !== "0")
+        return json(res, 422, { code: 422, error_code: "email_exists", msg: "A user with this email address has already been registered" });
+      let id = lookup(email);
+      if (!id) id = psql("insert into auth.users (email, raw_user_meta_data) values (:'e', :'m'::jsonb) returning id", { e: email, m: JSON.stringify(b.data || {}) }).split("\n")[0];
+      const sess = session(id, email);
+      const link = `${BASE_URL}/#access_token=${sess.access_token}&expires_at=${sess.expires_at}&expires_in=3600&refresh_token=${sess.refresh_token}&token_type=bearer&type=invite`;
+      OUTBOX.push({ to: email, subject: "You have been invited", text: `You have been invited. Follow this link to accept: ${link}`, invite: true,
+        redirect_to: url.searchParams.get("redirect_to") });
+      return json(res, 200, userObj(id, email));
     }
     if (p === "logout") { res.writeHead(204); return res.end(); }
     return json(res, 404, { msg: "not faked: " + p });
@@ -110,7 +132,8 @@ http.createServer(async (req, res) => {
     const body = req.method === "POST" ? await readBuf(req) : undefined;
     const env = { ...ENV, cronSecret: "e2e-cron-secret", from: "MCA Procurement <procurement@example.test>", smtpReady: true };
     const r = await sendEmails(new Request(ENV.url + url.pathname, { method: req.method, headers: req.headers, body }), env,
-      { sendMail: async (m) => { OUTBOX.push(m); } });
+      { sendMail: async (m) => { OUTBOX.push({ ...m, attachments: (m.attachments || []).map((a) => ({ filename: a.filename, contentType: a.contentType,
+        size: a.content.length, head: Buffer.from(a.content.slice(0, 5)).toString("latin1") })) }); } });
     res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
   }
   if (url.pathname.startsWith("/functions/v1/mcp")) {
@@ -125,6 +148,11 @@ http.createServer(async (req, res) => {
     const body = req.method === "POST" ? await readBuf(req) : undefined;
     const headers = new Headers(req.headers); headers.set("x-forwarded-for", "203.0.113.7");
     const r = await woSign(new Request(ENV.url + url.pathname, { method: req.method, headers, body }), { url: ENV.url, serviceKey: ENV.serviceKey }, pdfLib);
+    res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
+  }
+  if (url.pathname === "/functions/v1/invite-user") {
+    const body = req.method === "POST" ? await readBuf(req) : undefined;
+    const r = await inviteUser(new Request(ENV.url + url.pathname, { method: req.method, headers: req.headers, body }), ENV);
     res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
   }
   if (url.pathname === "/functions/v1/documents") {

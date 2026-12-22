@@ -20,6 +20,7 @@ type View = {
     project: { job_number: string; name: string; location: string | null; client_name: string | null };
     subcontractor: { name: string; trade: string | null; address: string | null };
     lines: Line[];
+    documents?: { id: string; file_name: string; title: string | null; size: number }[];
   };
 };
 
@@ -28,7 +29,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   try {
     r = await fetch(`${URL_}/functions/v1/work-order-sign`, { method: "POST", headers: { "content-type": "application/json", apikey: KEY }, body: JSON.stringify(body) });
   } catch { throw new Error("Can't reach the server. Check your connection and try again."); }
-  if (body.action === "pdf" && r.ok) return (await r.blob()) as T;
+  if ((body.action === "pdf" || body.action === "document") && r.ok) return (await r.blob()) as T;
   const out = await r.json().catch(() => ({ message: `The server answered ${r.status}` }));
   if (!r.ok) throw new Error(out.message || "Something went wrong");
   return out as T;
@@ -95,6 +96,7 @@ function Body({ view, token, reload }: { view: View; token: string; reload: () =
               <dt>Retainage</dt><dd>{Number(wo.retainage_percent) ? `${Number(wo.retainage_percent)}%` : "None"}</dd>
             </dl>
           </div>
+          {(d.documents?.length ?? 0) > 0 && <DocsToSign token={token} docs={d.documents!} live={view.state === "pending" || view.state === "signed" || view.state === "declined"} />}
           {wo.scope_of_work && <><h2 className="signh2">Scope of work</h2><div style={{ whiteSpace: "pre-line", lineHeight: 1.55 }}>{wo.scope_of_work}</div></>}
           <h2 className="signh2">Lines</h2>
           <div className="tw"><table className="t cards">
@@ -224,7 +226,7 @@ function SignForm({ view, token, onDone }: { view: View; token: string; onDone: 
         </div>
         <label className="check" style={{ marginTop: 14, alignItems: "flex-start" }}>
           <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-          <span>I agree to sign this work order electronically. My typed name and signature have the same effect as signing a paper copy,
+          <span>{(view.document.documents?.length ?? 0) > 0 && <>I have read the {view.document.documents!.length === 1 ? "document" : "documents"} above. </>}I agree to sign this work order electronically. My typed name and signature have the same effect as signing a paper copy,
             for {view.document.subcontractor.name}.</span>
         </label>
         <div className="signacts">
@@ -235,5 +237,35 @@ function SignForm({ view, token, onDone }: { view: View; token: string; onDone: 
       </>}
       {err && <div className="err" role="alert" style={{ marginTop: 12 }}>{err}</div>}
     </section>
+  );
+}
+
+// The documents sent for signing. They open in a new tab; the same files are attached to the email.
+function DocsToSign({ token, docs, live }: { token: string; docs: NonNullable<View["document"]["documents"]>; live: boolean }) {
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const open = async (id: string, name: string) => {
+    setBusy(id); setErr("");
+    const w = window.open("", "_blank");
+    try {
+      const blob = await call<Blob>({ action: "document", token, document_id: id });
+      const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+      if (w) w.location.href = url;
+      else { const a = document.createElement("a"); a.href = url; a.download = name; a.click(); }
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) { w?.close(); setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(""); }
+  };
+  return (
+    <>
+      <h2 className="signh2">{docs.length === 1 ? "Document to sign" : "Documents to sign"}</h2>
+      <ul className="signdocs">{docs.map((x) => (
+        <li key={x.id}>
+          <span className="docic" aria-hidden="true">PDF</span>
+          <span className="m">{x.title || x.file_name}<span className="faint"> · {x.size < 1048576 ? `${Math.max(1, Math.round(x.size / 1024))} KB` : `${(x.size / 1048576).toFixed(1)} MB`}</span></span>
+          {live && <button className="btn sm" disabled={busy === x.id} onClick={() => open(x.id, x.file_name)}>{busy === x.id ? "Opening" : "Open"}</button>}
+        </li>))}</ul>
+      <p className="faint" style={{ fontSize: 12.5, margin: "6px 0 0" }}>{docs.length === 1 ? "It is" : "They are"} also attached to the email you got. Your signature is added to {docs.length === 1 ? "it" : "them"}, followed by the work order summary below.</p>
+      {err && <div className="err" role="alert" style={{ marginTop: 8 }}>{err}</div>}
+    </>
   );
 }

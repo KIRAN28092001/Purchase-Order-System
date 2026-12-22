@@ -5,6 +5,11 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 export const configured = Boolean(url && key);
 
+// Someone arriving from an invitation email. The link carries their session after #, with
+// type=invite. Read it before the client consumes and clears it, so they're asked to choose
+// a password before anything else.
+export const arrivedByInvite = typeof window !== "undefined" && /(^#|&)type=invite(&|$)/.test(window.location.hash);
+
 // The anon (publishable) key is meant to be public. Access is controlled by the
 // database's row level security and permission checks, never by this key.
 export const supabase = createClient(url || "http://localhost", key || "missing", {
@@ -29,19 +34,24 @@ export async function rpc<T = unknown>(fn: string, args?: Record<string, unknown
 }
 
 /** Call the documents Edge Function with the signed-in user's token. */
-export async function docsFn<T = unknown>(body: FormData | Record<string, unknown>): Promise<T> {
+export function docsFn<T = unknown>(body: FormData | Record<string, unknown>): Promise<T> {
+  return edgeFn<T>("documents", body);
+}
+
+/** Call an Edge Function that checks the signed-in user's token. */
+export async function edgeFn<T = unknown>(name: string, body: FormData | Record<string, unknown>): Promise<T> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error("Your session expired. Sign in again.");
   let r: Response;
   try {
-    r = await fetch(`${url}/functions/v1/documents`, {
+    r = await fetch(`${url}/functions/v1/${name}`, {
       method: "POST",
       headers: { authorization: `Bearer ${session.access_token}`, apikey: key || "",
         ...(body instanceof FormData ? {} : { "content-type": "application/json" }) },
       body: body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch (e) { throw new Error(errText(e)); }
-  const out = await r.json().catch(() => ({ message: `The document service answered ${r.status}` }));
+  const out = await r.json().catch(() => ({ message: `The server answered ${r.status}` }));
   if (!r.ok) throw new Error(errText(out));
   return out as T;
 }

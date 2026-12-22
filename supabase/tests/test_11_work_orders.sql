@@ -12,6 +12,18 @@ begin
   perform public.complete_document((r ->> 'id')::uuid, 1000, repeat('a', 64));
   return (r ->> 'id')::uuid;
 end $$;
+-- The document to sign, as the subcontractor would get it. Uploaded as the admin; the caller's
+-- identity is put back afterwards.
+create or replace function tests.wo_sign_doc(p_wo uuid, p_mime text default 'application/pdf') returns uuid
+language plpgsql security definer as $$
+declare r jsonb; was text := current_setting('request.jwt.claims', true);
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', tests.uid('admin@mca.test'), 'role', 'authenticated')::text, true);
+  r := public.begin_document('work_order', p_wo, 'signing_document', 'Subcontract.pdf', p_mime, 2000, null, null);
+  perform public.complete_document((r ->> 'id')::uuid, 2000, repeat('c', 64));
+  perform set_config('request.jwt.claims', coalesce(was, ''), true);
+  return (r ->> 'id')::uuid;
+end $$;
 create or replace function tests.wo_token(p_wo uuid) returns text language sql security definer as $$
   select substr(link_path, 7) from public.outbound_emails where wo_id = p_wo and link_path like '/sign#%' order by created_at desc limit 1 $$;
 create or replace function tests.hash(p text) returns text language sql as $$ select encode(sha256(convert_to(p, 'UTF8')), 'hex') $$;
@@ -98,6 +110,21 @@ do $$ begin
 end $$;
 reset role;
 
+-- Nothing to sign yet: it can't be sent. The document to sign must be a PDF.
+select tests.as_user('pm@mca.test');
+do $$
+declare wo uuid := (select id from public.work_orders where wo_number = 'WO-25-112-0001');
+begin
+  perform tests.expect_error(format('select public.send_work_order(%L, %L, %L)', wo, 'Kai Nakamura', 'kai@konaplaster.test'), '%document to be signed%');
+  perform tests.expect_error(format('select tests.wo_sign_doc(%L, %L)', wo, 'image/png'), '%must be a PDF%');
+  perform tests.expect_error(format($q$select public.begin_document('vendor', %L, 'signing_document', 'x.pdf', 'application/pdf', 10)$q$, (select sub from w)), '%can''t be attached here%');
+end $$;
+reset role;
+do $$ begin
+  perform tests.wo_sign_doc((select id from public.work_orders where wo_number = 'WO-25-112-0001'));
+  perform tests.wo_sign_doc((select id from public.work_orders where wo_number = 'WO-25-112-0002'));
+end $$;
+
 -- No documents: nothing goes out, and the President, VP and PM are emailed once.
 select tests.as_user('pm@mca.test');
 do $$
@@ -155,6 +182,9 @@ begin
   after := (select committed_amount from public.budget_summary((select p1 from w)) where code = '01');
   perform tests.eq(coalesce(after, 0) - coalesce(before, 0), 21000.51::numeric, 'sent work order counts as committed');
   perform tests.eq((select count(*)::int from public.work_order_signatures where wo_id = wo and status = 'pending'), 1, 'one open signing request');
+  perform tests.expect_error(format('select tests.wo_sign_doc(%L)', wo), '%only be added while the work order is a draft%');
+  perform tests.expect_error(format('select public.remove_document(%L, %L)',
+    (select id from public.documents where entity_id = wo and category = 'signing_document'), 'wrong file'), '%sent for signature%');
   perform tests.expect_error(format('select public.save_work_order(%L, null, null, %L, %L, %L)', wo, (select sub from w), '{"title":"changed"}',
     jsonb_build_array(jsonb_build_object('description', 'x', 'quantity', '1', 'unit_price', '1', 'cost_code_id', (select cc from w)))), '%Recall it first%');
   perform tests.expect_error(format('select token_hash from public.work_order_signatures where wo_id = %L', wo), '%permission denied%');
@@ -179,6 +209,10 @@ begin
   perform tests.eq(r ->> 'state', 'pending', 'open link');
   perform tests.eq(r #>> '{document,work_order,wo_number}', 'WO-25-112-0001', 'shows the work order');
   perform tests.eq(jsonb_array_length(r #> '{document,lines}'), 2, 'with its lines');
+  perform tests.eq(r #>> '{document,documents,0,file_name}', 'Subcontract.pdf', 'and the document to sign');
+  perform tests.eq(r #>> '{document,documents,0,sha256}', repeat('c', 64), 'with its fingerprint');
+  perform tests.eq(public.signing_document_file(h, (r #>> '{document,documents,0,id}')::uuid) ->> 'file_name', 'Subcontract.pdf', 'signer can open it');
+  perform tests.expect_error(format('select public.signing_document_file(%L, %L)', h, gen_random_uuid()), '%isn''t part of this work order%');
   perform tests.expect_error(format('select public.signing_sign(%L, %L, %L, null, null)', h, 'Kai Nakamura', 'data:image/png;base64,AAAA'), '%Draw your signature%');
   perform tests.expect_error(format('select public.signing_sign(%L, %L, %L, null, null)', h, 'K', 'data:image/png;base64,' || repeat('A', 300)), '%full name%');
   r := public.signing_sign(h, 'Kai Nakamura', 'data:image/png;base64,' || repeat('A', 300), '203.0.113.9', 'Test browser');
@@ -189,6 +223,10 @@ begin
   perform tests.eq((r ->> 'existing')::boolean, false, 'signed PDF row made');
   perform public.complete_document((r ->> 'id')::uuid, 5100, repeat('b', 64));
   perform tests.eq((public.signing_pdf(h) ->> 'ready')::boolean, true, 'signed PDF ready');
+  perform tests.eq(jsonb_array_length(public.signing_source_files((r ->> 'id')::uuid)), 0, 'source files are looked up by signature');
+  perform tests.eq(jsonb_array_length(public.signing_source_files((select id from public.work_order_signatures where wo_id = wo))), 1, 'the signed PDF is built from the document');
+  perform public.signing_queue_copy(tests.wo_token(wo));
+  perform tests.eq((select cardinality(attachments) from public.outbound_emails where wo_id = wo and subject like 'Signed copy%'), 1, 'signed copy email attaches the PDF');
 end $$;
 reset role;
 do $$
@@ -202,7 +240,7 @@ end $$;
 select tests.as_user('pm@mca.test');
 do $$ begin
   perform tests.expect_error($q$select public.remove_document((select id from public.documents where category = 'work_order_pdf'), 'oops')$q$, '%can''t be removed%');
-  perform tests.eq((select count(*)::int from public.documents where entity_type = 'work_order'), 1, 'PM sees the signed PDF');
+  perform tests.eq((select count(*)::int from public.documents where entity_type = 'work_order' and category = 'work_order_pdf'), 1, 'PM sees the signed PDF');
 end $$;
 reset role;
 
@@ -243,8 +281,14 @@ do $$
 declare r record; n int := 0;
 begin
   for r in select * from public.claim_outbound_emails(10) loop
-    n := n + 1;
     perform tests.eq(r.link like 'https://kiran28092001.github.io/Purchase-Order-System/sign#%', true, 'full link');
+    perform tests.eq(jsonb_array_length(r.attachments), 1, 'one file attached');
+    if r.subject like 'Signed copy%' then
+      perform tests.eq(r.attachments -> 0 ->> 'file_name', 'WO-25-112-0001-signed.pdf', 'signed copy attached');
+    else
+      n := n + 1;
+      perform tests.eq(r.attachments -> 0 ->> 'file_name', 'Subcontract.pdf', 'the document to sign is attached');
+    end if;
     perform public.finish_outbound_emails(array[r.id], '[]');
   end loop;
   perform tests.eq(n, 2, 'two signing emails waiting');
@@ -275,6 +319,7 @@ do $$
 declare r jsonb; lines jsonb := jsonb_build_array(jsonb_build_object('description', 'Start-up', 'quantity', '1', 'unit_price', '900', 'cost_code_id', (select cc from w)));
 begin
   r := public.save_work_order(null, gen_random_uuid(), (select p1 from w), (select sub from w), '{"title":"Start-up"}', lines);
+  perform tests.wo_sign_doc((r ->> 'id')::uuid);
   perform tests.eq((public.send_work_order((r ->> 'id')::uuid, 'Kai Nakamura', 'kai@konaplaster.test') ->> 'sent')::boolean, true, 'third sent');
 end $$;
 reset role;

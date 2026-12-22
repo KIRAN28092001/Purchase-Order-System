@@ -58,7 +58,7 @@ step("bad password rejected");
 // inactive user
 await page.fill("#pw", PW); await page.fill("#em", "new@example.test");
 await page.click("button:has-text('Sign in')");
-await page.waitForSelector("text=Waiting for access");
+await page.waitForSelector("text=Waiting for approval");
 await page.screenshot({ path: out("01-pending") });
 await page.click("text=Sign out"); await page.waitForSelector("#em");
 step("inactive user sees waiting screen");
