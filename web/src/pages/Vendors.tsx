@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Shell } from "../components/Shell";
+import { DocumentsCard } from "../components/Documents";
 import { POTable } from "../components/POTable";
 import { Badge, Empty, ErrorBox, Field, Icon, Loading, Modal, Stat, useToast } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { db, q, useLoad, type PoSummary, type Vendor, type VendorSummary } from "../lib/data";
+import { db, loadPeople, q, useLoad, type PoSummary, type Vendor, type VendorSummary } from "../lib/data";
 import { fdate } from "../lib/format";
 import { money } from "../lib/money";
 import { errText, rpc } from "../lib/supabase";
@@ -122,13 +123,14 @@ export function VendorPage() {
   const [editing, setEditing] = useState<"vendor" | "tax" | null>(null);
   const manage = can("vendor.manage");
   const { data, error, loading, reload } = useLoad(async () => {
-    const [vendor, sum, pos, tax] = await Promise.all([
+    const [vendor, sum, pos, tax, people] = await Promise.all([
       q<Vendor>(db.from("vendors").select("*").eq("id", id).single()),
       q<VendorSummary>(db.from("vendor_summary").select("*").eq("id", id).single()),
       q<PoSummary[]>(db.from("po_summary").select("*").eq("vendor_id", id).order("created_at", { ascending: false })),
       manage ? q<TaxInfo[]>(db.from("vendor_tax_info").select("*").eq("vendor_id", id)) : Promise.resolve([] as TaxInfo[]),
+      loadPeople(),
     ]);
-    return { vendor, sum, pos, tax: tax[0] || null };
+    return { vendor, sum, pos, tax: tax[0] || null, people };
   }, [id, manage]);
 
   if (loading && !data) return <Shell crumbs={[["Vendors", "/vendors"], ["Loading"]]}><Loading /></Shell>;
@@ -161,6 +163,9 @@ export function VendorPage() {
           </dl>
         </div></div>
       </div>
+      <div style={{ marginTop: 16 }}><DocumentsCard filter={{ entity_type: "vendor", entity_id: v.id }} people={data.people} labels={{}}
+        targets={[{ entity_type: "vendor", entity_id: v.id, label: v.name }]}
+        note={manage ? "W-9s are visible only to people who manage vendors. Insurance certificates and licenses are visible to everyone." : undefined} /></div>
       {editing === "vendor" && <VendorForm vendor={v} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
       {editing === "tax" && <TaxForm vendor={v} tax={tax} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
     </Shell>

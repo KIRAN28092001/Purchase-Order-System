@@ -3,7 +3,7 @@ do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'authenticator') then
     create role authenticator login noinherit; end if;
 end $$;
-grant anon, authenticated to authenticator;
+grant anon, authenticated, service_role to authenticator;
 
 insert into auth.users (id, email, raw_user_meta_data) values
  ('00000000-0000-0000-0000-0000000000a1','admin@example.test','{"full_name":"Alex Admin"}'),

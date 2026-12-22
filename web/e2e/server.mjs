@@ -5,6 +5,10 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { handle } from "../../supabase/functions/documents/core.js";
+
+const pdfLib = createRequire(import.meta.url)("pdf-lib");
 
 const DIST = path.resolve(process.argv[2]);
 const SECRET = process.env.JWT_SECRET;
@@ -32,6 +36,47 @@ const session = (id, email) => {
 };
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
 const readBody = (req) => new Promise((r) => { let d = ""; req.on("data", (c) => (d += c)); req.on("end", () => r(d)); });
+const readBuf = (req) => new Promise((r) => { const d = []; req.on("data", (c) => d.push(c)); req.on("end", () => r(Buffer.concat(d))); });
+const psql = (sql, vars = {}) => execFileSync("psql", ["-X", "-At", "-v", "ON_ERROR_STOP=1", "-d", "mca_e2e",
+  ...Object.entries(vars).flatMap(([k, v]) => ["-v", `${k}=${v}`])], { input: sql, env: { ...process.env, PGUSER: "postgres" } }).toString().trim();
+
+// Storage stand-in: files on disk, rows in storage.objects, reads checked against the real
+// storage policy by querying as the signed-in user.
+const STORE = path.join(path.dirname(DIST), "storage");
+const SERVICE = sign({ role: "service_role", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 86400 });
+const ENV = { url: `http://localhost:${PORT}`, anonKey: "local-test-anon", serviceKey: SERVICE };
+const objPath = (p) => decodeURIComponent(p).split("/").filter(Boolean);
+async function storage(req, res, url) {
+  const parts = url.pathname.replace(/^\/storage\/v1\/object\//, "").split("/");
+  const claims = verify((req.headers.authorization || "").replace(/^Bearer /, ""));
+  if (parts[0] === "sign") {
+    const [, bucket, ...rest] = parts; const name = objPath(rest.join("/")).join("/");
+    const file = path.join(STORE, bucket, name);
+    if (req.method === "GET") {
+      const tok = crypto.createHmac("sha256", SECRET).update(`${bucket}/${name}`).digest("base64url");
+      if (url.searchParams.get("token") !== tok || !fs.existsSync(file)) return json(res, 400, { error: "InvalidSignature" });
+      const mime = psql("select metadata->>'mimetype' from storage.objects where bucket_id = :'b' and name = :'n'", { b: bucket, n: name });
+      res.writeHead(200, { "content-type": mime || "application/octet-stream" }); return fs.createReadStream(file).pipe(res);
+    }
+    if (!claims) return json(res, 400, { statusCode: "403", error: "Unauthorized", message: "invalid jwt" });
+    const seen = psql(`begin; set local role authenticated; select set_config('request.jwt.claims', :'c', true) \\g /dev/null
+      select count(*) from storage.objects where bucket_id = :'b' and name = :'n'; commit;`, { c: JSON.stringify(claims), b: bucket, n: name });
+    if (!seen.split("\n").includes("1")) return json(res, 400, { statusCode: "404", error: "not_found", message: "Object not found" });
+    const tok = crypto.createHmac("sha256", SECRET).update(`${bucket}/${name}`).digest("base64url");
+    return json(res, 200, { signedURL: `/object/sign/${bucket}/${rest.join("/")}?token=${tok}` });
+  }
+  if (claims?.role !== "service_role") return json(res, 403, { statusCode: "403", error: "Unauthorized", message: "service role only here" });
+  const [bucket, ...rest] = parts; const name = objPath(rest.join("/")).join("/");
+  const file = path.join(STORE, bucket, name);
+  if (!file.startsWith(STORE)) return json(res, 400, { message: "bad path" });
+  if (req.method === "GET") { if (!fs.existsSync(file)) return json(res, 404, { message: "Object not found" }); res.writeHead(200); return fs.createReadStream(file).pipe(res); }
+  const body = await readBuf(req);
+  if (fs.existsSync(file)) return json(res, 409, { statusCode: "409", error: "Duplicate", message: "The resource already exists" });
+  fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, body);
+  psql("insert into storage.objects (bucket_id, name, metadata) values (:'b', :'n', jsonb_build_object('mimetype', :'m', 'size', :'s'::bigint))",
+    { b: bucket, n: name, m: req.headers["content-type"] || "", s: body.length });
+  return json(res, 200, { Key: `${bucket}/${name}` });
+}
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
@@ -54,6 +99,12 @@ http.createServer(async (req, res) => {
     }
     if (p === "logout") { res.writeHead(204); return res.end(); }
     return json(res, 404, { msg: "not faked: " + p });
+  }
+  if (url.pathname.startsWith("/storage/v1/object/")) return storage(req, res, url);
+  if (url.pathname === "/functions/v1/documents") {
+    const body = req.method === "POST" ? await readBuf(req) : undefined;
+    const r = await handle(new Request(ENV.url + url.pathname, { method: req.method, headers: req.headers, body }), ENV, pdfLib);
+    res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
   }
   if (url.pathname.startsWith("/rest/v1/")) {
     const body = await readBody(req);

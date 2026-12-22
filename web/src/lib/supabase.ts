@@ -27,3 +27,21 @@ export async function rpc<T = unknown>(fn: string, args?: Record<string, unknown
   if (error) throw new Error(errText(error));
   return data as T;
 }
+
+/** Call the documents Edge Function with the signed-in user's token. */
+export async function docsFn<T = unknown>(body: FormData | Record<string, unknown>): Promise<T> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error("Your session expired. Sign in again.");
+  let r: Response;
+  try {
+    r = await fetch(`${url}/functions/v1/documents`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${session.access_token}`, apikey: key || "",
+        ...(body instanceof FormData ? {} : { "content-type": "application/json" }) },
+      body: body instanceof FormData ? body : JSON.stringify(body),
+    });
+  } catch (e) { throw new Error(errText(e)); }
+  const out = await r.json().catch(() => ({ message: `The document service answered ${r.status}` }));
+  if (!r.ok) throw new Error(errText(out));
+  return out as T;
+}

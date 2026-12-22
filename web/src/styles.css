@@ -384,3 +384,6 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 /* receipts list: text wraps, badge and Void drop below on narrow screens */
 .rlist .t1,.rlist .t2{white-space:normal}
 @media (max-width:760px){.rlist li{flex-wrap:wrap}.rlist li>div:first-child{flex-basis:100%}}
+.docic{flex:none;width:34px;height:34px;border-radius:7px;display:grid;place-items:center;font-size:9.5px;font-weight:700;letter-spacing:.04em;background:var(--blue-bg);color:#1b3f8c}
+.list li .m{flex:1}
+.flat>.card{box-shadow:none;border:1px solid var(--border)}

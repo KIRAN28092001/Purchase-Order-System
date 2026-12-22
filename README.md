@@ -12,7 +12,8 @@ Procurement and purchase order management for MC Aquatic Construction. It runs o
 - Invoices: vendor invoices and credit notes on a PO, matched to what was received and the PO price. A clean match is approved for payment. A mismatch goes on hold until a second person releases or rejects it.
 - Payments: one payment to a vendor covers several approved invoices, releases retainage and uses open credit notes. Paid status comes from the payments. The person who recorded an invoice can't pay it.
 - Reconciliation: each PO is checked for goods billed but not received, billing past the order or the PO total, and payments past what was billed. Each problem stays open until someone in accounting accepts it with a reason or the records catch up, and a PO can't be closed while one is open. A ledger check per vendor confirms invoiced less paid matches what is open on each document.
-- Next: documents and reporting.
+- Documents: quotes, delivery slips, invoice scans, proof of payment, W-9s and insurance certificates attached to the record they belong to, in a private bucket. Only PDF, PNG, JPEG and WebP files, checked by their content. A PDF of each approved PO revision is made on the server and stored when the PO is issued or first opened. Nothing stored is ever changed or deleted.
+- Next: reporting.
 
 ## Contents
 
@@ -24,5 +25,6 @@ Procurement and purchase order management for MC Aquatic Construction. It runs o
 | `design/prototype/preview-dashboard.png` | Dashboard screenshot |
 | `docs/setup.md` | What the database contains, dashboard security settings, first administrator, tests |
 | `supabase/migrations/` | Database migrations, applied in file-name order |
+| `supabase/functions/documents/` | Edge Function that checks and stores attached files and makes PO PDFs |
 | `supabase/tests/` | Local test harness, lifecycle tests, concurrency test |
 | `web/` | The web app, and a local browser test in `web/e2e/` |

@@ -9,8 +9,9 @@ import { InvoicesCard, type Balance, type Invoice, type InvoiceLine, type Invoic
 import { db, loadPeople, q, useLoad, type CostCode, type Line, type PoSummary, type Profile, type Project, type Receipt, type ReceiptLine, type ReceivingLine, type Revision, type Step, type Vendor } from "../lib/data";
 import { fdate, fdatetime, personName, revLabel } from "../lib/format";
 import { money } from "../lib/money";
-import { errText, rpc } from "../lib/supabase";
+import { docsFn, errText, rpc } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
+import { DocumentsCard, openPoPdf, type Target } from "../components/Documents";
 import { RECON_KIND, ResolveModal, type ReconItem } from "./Reconciliation";
 
 type PO = { id: string; po_number: string; project_id: string; vendor_id: string; department_id: string | null; requested_by: string;
@@ -85,7 +86,10 @@ export function PODetailPage() {
       const k = dialog.kind;
       if (k === "approve" || k === "reject" || k === "request_revision") await rpc("decide_po", { p_po: po.id, p_decision: k, p_comment: text.trim() || null });
       else if (k === "submit") await rpc("submit_po", { p_po: po.id });
-      else if (k === "issue") await rpc("issue_po", { p_po: po.id });
+      else if (k === "issue") {
+        await rpc("issue_po", { p_po: po.id });
+        docsFn({ action: "po_pdf", po_id: po.id }).catch(() => {}); // store the PDF that goes to the vendor
+      }
       else if (k === "void") await rpc("void_po", { p_po: po.id, p_reason: text.trim() });
       else if (k === "close") await rpc("close_po", { p_po: po.id, p_reason: text.trim() });
       else if (k === "revise") {
@@ -128,6 +132,7 @@ export function PODetailPage() {
           {actions.revise && <button className="btn" onClick={() => openDialog("revise")}>Start revision</button>}
           {actions.close && <button className="btn" onClick={() => openDialog("close")}>Close</button>}
           {actions.void && <button className="btn danger" onClick={() => openDialog("void")}>Void</button>}
+          {po.approved_revision_no != null && <button className="btn" onClick={() => openPoPdf(po.id).catch((e) => toast(errText(e)))}>PO PDF</button>}
           <button className="btn ghost" onClick={() => window.print()} title="Print"><Icon n="print" /></button>
         </div>
       </div>
@@ -203,6 +208,14 @@ export function PODetailPage() {
               additional_charges: appr.additional_charges, payment_terms: vendor.payment_terms }} rows={data.invoicing} invoices={data.invoices}
               lines={data.ilines} balances={data.balances} people={people} canInvoice={Boolean(actions.invoice)} canCredit={Boolean(actions.credit)}
               canResolve={Boolean(actions.resolve)} onChanged={reload} />); })()}
+          {(() => {
+            const targets: Target[] = [{ entity_type: "purchase_order", entity_id: po.id, label: `${po.po_number} (the PO)` },
+              ...data.receipts.map((g) => ({ entity_type: "goods_receipt" as const, entity_id: g.id, label: `${g.grn_number} (${g.kind === "return" ? "return" : "receipt"})` })),
+              ...data.invoices.map((i) => ({ entity_type: "vendor_invoice" as const, entity_id: i.id, label: `${i.number} (${i.kind === "credit_note" ? "credit note" : "invoice"})` }))];
+            return <div className="no-print"><DocumentsCard filter={{ po_id: po.id }} targets={targets} people={people} reloadKey={data}
+              labels={Object.fromEntries(targets.map((t) => [t.entity_id, t.entity_type === "purchase_order" ? (po.po_number) : t.label.split(" ")[0]]))}
+              note={po.approved_revision_no != null ? "The PO PDF for each approved revision is stored here the first time it is opened or when the PO is issued. It can't be changed or removed." : undefined} /></div>;
+          })()}
         </div>
         <div className="stack no-print">
           <PoBudgetCard poId={po.id} reloadKey={data} />

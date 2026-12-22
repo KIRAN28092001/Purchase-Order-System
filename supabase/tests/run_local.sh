@@ -4,6 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export PGUSER=postgres
+# The app works in the company time zone (setting "timezone"), so the tests do too.
+export PGTZ=Pacific/Honolulu
 dropdb --if-exists mca_test && createdb mca_test
 P="psql -q -X -v ON_ERROR_STOP=1 -d mca_test"
 $P -f supabase/tests/supabase_stub.sql

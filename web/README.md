@@ -38,14 +38,15 @@ https://kiran28092001.github.io/Purchase-Order-System/ serves the `gh-pages` bra
 | Invoices | Invoices on hold, approved for payment, past due and retainage held. On a PO: record an invoice or credit note (prefilled from what was received), see why one is on hold, release, reject or void it |
 | Payments | Open to pay, past due, retainage held and paid this month. Record a payment to a vendor across several invoices, with retainage releases and open credits. Void a payment entered in error |
 | Reconciliation | Open items with the reason each PO doesn't add up, accepting one with a reason, the four figures per PO with what is received and not billed and a Close button once a PO is ready, vendor balances with the ledger check, and the history of accepted and cleared items. A PO with open items shows them at the top |
-| Vendors | List, profile, create and edit, tax ID, W-9 and insurance dates (vendor.manage only) |
-| Settings | Users and roles, approval levels, PO number format, cost codes |
+| Documents | On a PO: a PO PDF button, and every file on the PO, its receipts and its invoices, with Attach file and Remove. On a payment and a vendor: their own files. Files open in a new tab through a link that lasts 5 minutes |
+| Vendors | List, profile, create and edit, tax ID, W-9 and insurance dates (vendor.manage only), W-9s, insurance certificates and licenses with expiry dates |
+| Settings | Users and roles, approval levels, PO number format, cost codes, company details and terms for the PO PDF |
 
 The live total on the PO form uses the same rounding as the database (half-up to the cent per line). The database recalculates on save and its total is the record.
 
 ## Browser test
 
-`web/e2e/run.sh` builds a throwaway local database, runs PostgREST and a small fake of the Supabase auth endpoints, then walks through the PO flow in Chromium with fake users: sign-in errors, an inactive account, create and submit, two approval levels, a budget drafted by the PM and locked by the VP, issue, a budget adjustment requested and approved, a matched invoice and one on hold that a second person releases, a check paying both, a revision that leaves the commitment unchanged until approved, admin settings and a phone-sized screen. It never connects to a Supabase project.
+`web/e2e/run.sh` builds a throwaway local database, runs PostgREST, small fakes of the Supabase auth and storage endpoints, and the documents Edge Function's own code, then walks through the PO flow in Chromium with fake users: sign-in errors, an inactive account, create and submit, two approval levels, a budget drafted by the PM and locked by the VP, issue, a budget adjustment requested and approved, a matched invoice and one on hold that a second person releases, a check paying both, the reconciliation page, the stored PO PDF, a delivery slip attached and a fake PDF refused, a revision that leaves the commitment unchanged until approved, admin settings and a phone-sized screen. It never connects to a Supabase project.
 
 ```bash
 PGHOST=<socket dir> PGPORT=<port> POSTGREST=<path to postgrest 12> web/e2e/run.sh

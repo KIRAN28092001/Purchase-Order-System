@@ -16,8 +16,19 @@ The procurement database runs in its own Supabase project, separate from the MCA
 | `20261225000100_invoices` | Vendor invoices and credit notes (`record_vendor_invoice`, `decide_vendor_invoice`, `void_vendor_invoice`), matching against receiving and the PO, retainage, the `po_invoicing` view, and invoiced amounts on `po_summary` and `budget_summary` |
 | `20261226000100_payments` | Vendor payments (`record_payment`, `void_payment`) applied to invoices, retainage and credit notes, the `invoice_balances` and `payables` views, and paid amounts on `po_summary`, `project_summary` and `vendor_summary` |
 | `20261227000100_reconciliation` | Reconciliation items opened and cleared by deferred triggers on receipts, invoices, payments and PO revisions, `resolve_reconciliation_item`, a close guard on POs, and the `po_reconciliation` and `vendor_balances` views. It checks every existing PO once when applied |
+| `20261228000100_documents` | The `documents` table, the private `procurement-docs` storage bucket and its read policy, `begin_document`, `remove_document`, `po_document_data` and `save_company_settings` for users, and `begin_po_pdf` and `complete_document` for the Edge Function only |
 
-Not built yet: documents and reporting. The web app is in `web/` (see `web/README.md`). See the roadmap in `phase-1-architecture-assessment.md`.
+Not built yet: reporting. The web app is in `web/` (see `web/README.md`). See the roadmap in `phase-1-architecture-assessment.md`.
+
+## Edge Function
+
+`supabase/functions/documents` handles every file. Deploy it with JWT verification off, because it checks the caller's token itself and the browser's preflight request carries no token:
+
+```bash
+supabase functions deploy documents --no-verify-jwt --project-ref <project ref>
+```
+
+It uses the `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` values Supabase provides to every function. Nobody can write to the `procurement-docs` bucket directly. The function reads the file's first bytes and accepts only PDF, PNG, JPEG and WebP, whatever the browser says the file is. It also refuses PDFs that contain scripts or launch actions, since there is no malware scanner yet. It asks the database, as the signed-in user, whether they may attach that kind of file to that record, stores the file with the service key, and records its size and SHA-256.
 
 ## Security settings to change in the Supabase dashboard
 
@@ -46,8 +57,10 @@ select id, 'administrator' from public.profiles where email = lower('<their emai
 - Invoice matching: an invoice goes on hold if it bills more than was received or ordered, a price after discount above the PO (`invoice_price_tolerance_percent`, 0), a different tax rate, freight or charges above the PO, a running total above the approved total (`invoice_total_tolerance_amount`, 0), or has the same vendor, date and amount as another invoice. Someone with `reconcile.resolve` (Administrator, Accounting) releases or rejects it, and it can't be the person who recorded it. Credit notes can't credit more than has been billed.
 - Payments: numbered `PAY-{year}-{0001}` with no gaps. A payment can't be more than what is open on each invoice, retainage or credit note, and a paid invoice or used credit note can't be voided until its payment is voided. The person who recorded an invoice can't pay it (`payment_separation_of_duties`, on).
 - Reconciliation: items are `billed_not_received`, `billed_over_ordered`, `over_committed` and `vendor_credit`. Differences up to `reconcile_tolerance_amount` dollars or `reconcile_tolerance_percent` of the line or PO (both 0) are ignored. An accepted item stays accepted unless the difference grows. Accepting needs `reconcile.resolve` (accounting and admin) and writes an audit entry. Items are visible to `finance.view` and `reconcile.resolve` holders.
+- Documents: up to 15 MB (`document_max_mb`). What can be attached where: quotes and photos on a PO (`po.create`), delivery slips and photos on a receipt (`grn.create`), invoice scans on an invoice (`invoice.record`), proof of payment on a payment (`payment.record`), W-9s, insurance certificates and licenses on a vendor (`vendor.manage`). A document is visible to whoever can see its record. W-9s are visible only to `vendor.manage`. The uploader or anyone with the same permission can remove a document with a reason: it is hidden and the file is kept. PO PDFs can't be removed.
+- PO PDFs: one per approved revision, never overwritten. Company name, address, phone, email and PO terms come from Settings, Company (`company` and `po_terms` in `app_settings`). A PDF already stored keeps what it was made with.
 - Due dates come from the vendor's terms ("Net 30" is 30 days after the invoice date) unless one is entered.
-- Settings table: company details for PO documents, default tax percent, budget alert thresholds, time zone (`Pacific/Honolulu`).
+- Settings table: default tax percent, budget alert thresholds, time zone (`Pacific/Honolulu`).
 
 ## Running the tests locally
 

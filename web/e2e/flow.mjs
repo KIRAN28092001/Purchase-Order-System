@@ -7,7 +7,7 @@ const SHOTS = process.env.SHOTS || "shots";
 const out = (n) => `${SHOTS}/${n}.png`;
 const errors = [];
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Pacific/Honolulu" });
 const page = await ctx.newPage();
 page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
 page.on("console", (m) => { if (m.type() === "error") errors.push("console: " + m.text()); });
@@ -263,6 +263,39 @@ await page.waitForSelector("text=Balanced");
 if (await page.locator("text=Off by").count()) throw new Error("vendor ledger is off");
 await page.screenshot({ path: out("06l-reconciliation-vendors") });
 step("reconciliation shows the PO paid and the vendor ledger balanced");
+
+// Documents: company details, the stored PO PDF, attaching a file and refusing a fake one
+await page.click("a[href='/settings']"); await page.click("a:has-text('Company')");
+await field(page, "Phone").locator("input").fill("808-555-0100");
+await page.fill("textarea[placeholder='Printed at the end of every PO PDF']", "Deliver to site between 7 am and 3 pm.");
+await page.click("button:has-text('Save')"); await page.waitForSelector("text=Company details saved");
+await page.click("a[href='/purchase-orders']"); await page.click(`a:has-text("${poNo}")`);
+await page.waitForSelector("h3:has-text('Documents')");
+// Headless Chromium downloads a PDF rather than showing it, so watch for the signed file request.
+const [signed] = await Promise.all([
+  ctx.waitForEvent("request", { predicate: (r) => r.method() === "GET" && r.url().includes("/storage/v1/object/sign/"), timeout: 30000 }),
+  page.click("button:has-text('PO PDF')")]);
+const pdfHead = await (await fetch(signed.url())).arrayBuffer();
+if (new TextDecoder().decode(pdfHead.slice(0, 5)) !== "%PDF-") throw new Error("PO PDF isn't a PDF");
+console.log("PO PDF bytes", pdfHead.byteLength);
+for (const p of ctx.pages()) if (p !== page) await p.close();
+await page.reload(); await page.waitForSelector(".list li:has-text('PO PDF')");
+if (await page.locator(".list li:has-text('PO PDF') button:has-text('Remove')").count()) throw new Error("PO PDF can be removed");
+const fs = await import("node:fs");
+fs.writeFileSync(`${SHOTS}/slip.pdf`, "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
+fs.writeFileSync(`${SHOTS}/fake.pdf`, "MZ this is not a pdf");
+await page.click("button:has-text('Attach file')");
+await page.setInputFiles(".modal input[type=file]", `${SHOTS}/fake.pdf`);
+await page.click(".modal button:has-text('Attach')");
+await page.waitForSelector(".modal .err:has-text(\"isn't one of those\")");
+await page.setInputFiles(".modal input[type=file]", `${SHOTS}/slip.pdf`);
+await page.locator(".modal select").first().selectOption({ label: `${poNo}-R01 (receipt)` });
+await page.screenshot({ path: out("06m-attach") });
+await page.click(".modal button:has-text('Attach')");
+await page.waitForSelector(".modal", { state: "detached" });
+await page.waitForSelector(".list li:has-text('slip.pdf'):has-text('Delivery slip')");
+await page.screenshot({ path: out("06n-documents"), fullPage: true });
+step("PO PDF stored, delivery slip attached, fake PDF refused");
 
 // PM starts a revision that raises the amount
 await login("pm@example.test");

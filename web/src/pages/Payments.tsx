@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Shell } from "../components/Shell";
+import { DocumentsCard } from "../components/Documents";
 import { Badge, Empty, ErrorBox, Field, Icon, Kpi, Loading, Modal, useToast } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { db, loadPeople, q, useLoad, type Profile } from "../lib/data";
@@ -207,6 +208,8 @@ function PaymentModal({ payment, people, onClose, onDone }: { payment: Payment; 
           <span className="num">{a.vendor_invoices?.kind === "credit_note" ? "-" : ""}{money(a.amount)}</span>
         </li>))}</ul>
       {payment.notes && <p className="muted">{payment.notes}</p>}
+      <div className="flat" style={{ marginTop: 12 }}><DocumentsCard filter={{ entity_type: "payment", entity_id: payment.id }} people={people} labels={{}}
+        targets={[{ entity_type: "payment", entity_id: payment.id, label: payment.number }]} /></div>
       {voiding && <div style={{ marginTop: 12 }}><p className="muted">The invoices it paid become open again. The payment stays on record, marked voided.</p>
         <Field label="Reason" req><textarea className="inp" maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus /></Field></div>}
       {err && <div className="err" role="alert" style={{ marginTop: 12 }}>{err}</div>}

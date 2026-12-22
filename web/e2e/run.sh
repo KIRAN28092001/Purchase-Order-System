@@ -5,6 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export PGUSER=postgres
+# The app works in the company time zone (setting "timezone"), so the tests do too.
+export PGTZ=Pacific/Honolulu
 WORK=$(mktemp -d)
 trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$WORK"' EXIT
 

@@ -13,7 +13,7 @@ type Role = { id: string; name: string; description: string | null; company_wide
 export function SettingsPage() {
   const { can } = useAuth();
   const tabs = ([["users", "Users", can("users.manage")], ["approvals", "Approval rules", can("settings.manage")],
-    ["numbering", "PO numbering", can("numbering.configure")], ["codes", "Cost codes", can("settings.manage")]] as [string, string, boolean][]).filter((t) => t[2]);
+    ["numbering", "PO numbering", can("numbering.configure")], ["codes", "Cost codes", can("settings.manage")], ["company", "Company", can("settings.manage")]] as [string, string, boolean][]).filter((t) => t[2]);
   const [sp, setSp] = useSearchParams();
   const tab = tabs.find((t) => t[0] === sp.get("tab"))?.[0] || tabs[0]?.[0];
   return (
@@ -25,6 +25,7 @@ export function SettingsPage() {
         {tab === "approvals" && <ApprovalRules />}
         {tab === "numbering" && <Numbering />}
         {tab === "codes" && <CostCodes />}
+        {tab === "company" && <Company />}
       </>}
     </Shell>
   );
@@ -301,6 +302,49 @@ function CostCodes() {
         </div>
         {err && <div className="err" role="alert" style={{ marginTop: 14 }}>{err}</div>}
       </Modal>}
+    </div>
+  );
+}
+
+// ---------------- company details for the PO PDF ----------------
+function Company() {
+  const toast = useToast();
+  const [f, setF] = useState<{ name: string; address: string; phone: string; email: string; terms: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const { error, loading, reload } = useLoad(async () => {
+    const rows = await q<{ key: string; value: unknown }[]>(db.from("app_settings").select("key,value").in("key", ["company", "po_terms"]));
+    const c = (rows.find((r) => r.key === "company")?.value || {}) as Record<string, string>;
+    setF({ name: c.name || "", address: c.address || "", phone: c.phone || "", email: c.email || "",
+      terms: String(rows.find((r) => r.key === "po_terms")?.value ?? "") });
+    return true;
+  }, []);
+  if (loading && !f) return <Loading />;
+  if (error || !f) return <ErrorBox msg={error || ""} retry={reload} />;
+  const save = async () => {
+    setBusy(true); setErr("");
+    try {
+      await rpc("save_company_settings", { p_company: { name: f.name, address: f.address, phone: f.phone, email: f.email }, p_terms: f.terms });
+      toast("Company details saved");
+    } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="card">
+      <div className="card-h"><h3>Company details on PO PDFs</h3></div>
+      <div className="card-b">
+        <p className="faint" style={{ marginTop: 0, fontSize: 12.5 }}>Printed at the top of every PO PDF. A PDF already stored for a revision keeps what it was made with.</p>
+        <div className="fg" style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}>
+          <Field label="Company name" req><input className="inp" maxLength={200} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+          <Field label="Phone"><input className="inp" maxLength={60} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+          <Field label="Address"><textarea className="inp" rows={3} maxLength={500} value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
+          <Field label="Email"><input className="inp" type="email" maxLength={200} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+          <Field label="Terms and conditions" className="span2"><textarea className="inp" rows={8} maxLength={20000} value={f.terms}
+            onChange={(e) => setF({ ...f, terms: e.target.value })} placeholder="Printed at the end of every PO PDF" /></Field>
+        </div>
+        {err && <div className="err" role="alert" style={{ marginTop: 12 }}>{err}</div>}
+        <div style={{ marginTop: 14, display: "flex", justifyContent: "flex-end" }}>
+          <button className="btn pri" disabled={busy || f.name.trim().length < 2} onClick={save}>{busy ? "Saving" : "Save"}</button></div>
+      </div>
     </div>
   );
 }
