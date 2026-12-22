@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { reducedMotion } from "../lib/motion";
 
 // A financial figure that rolls up to its value when it first appears or when it changes.
@@ -19,32 +19,40 @@ function parse(text: string) {
 
 const ease = (t: number) => 1 - Math.pow(1 - t, 4);
 
+const fmtWith = (p: NonNullable<ReturnType<typeof parse>>, x: number) =>
+  p.pre + new Intl.NumberFormat("en-US", { minimumFractionDigits: p.decimals, maximumFractionDigits: p.decimals, useGrouping: p.grouped }).format(x) + p.post;
+
 export function Figure({ v, className, ms = 720 }: { v: string; className?: string; ms?: number }) {
-  const [shown, setShown] = useState(v);
-  const from = useRef<number | null>(null);
-  useEffect(() => {
+  // `cur` remembers the value last given and where a roll starts from; `shown` holds the
+  // in-between text while a roll runs and is null otherwise, so the real value shows.
+  const [cur, setCur] = useState<{ v: string; start: number | null }>({ v: "", start: null });
+  const [shown, setShown] = useState<string | null>(null);
+  if (cur.v !== v) {
     const p = parse(v);
-    if (!p || reducedMotion()) { setShown(v); from.current = p?.value ?? null; return; }
-    const start = from.current ?? 0;
-    from.current = p.value;
-    if (start === p.value) { setShown(v); return; }
-    const fmt = new Intl.NumberFormat("en-US", { minimumFractionDigits: p.decimals, maximumFractionDigits: p.decimals, useGrouping: p.grouped });
+    const prev = cur.v === "" ? 0 : parse(cur.v)?.value ?? null;
+    const roll = p !== null && prev !== null && prev !== p.value && !reducedMotion();
+    setCur({ v, start: roll ? prev : null });
+    setShown(roll ? fmtWith(p, prev) : null);
+  }
+  useEffect(() => {
+    const p = parse(cur.v);
+    if (cur.start === null || !p) return;
+    const start = cur.start;
     let raf = 0;
     const t0 = performance.now();
     const tick = (now: number) => {
       const t = Math.min(1, (now - t0) / ms);
-      if (t >= 1) { setShown(v); return; }
-      const x = start + (p.value - start) * ease(t);
-      setShown(p.pre + fmt.format(x) + p.post);
+      if (t >= 1) { setShown(null); return; }
+      setShown(fmtWith(p, start + (p.value - start) * ease(t)));
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [v, ms]);
+  }, [cur, ms]);
   return (
     <span className={className}>
       <span className="sr">{v}</span>
-      <span aria-hidden="true">{shown}</span>
+      <span aria-hidden="true">{shown ?? v}</span>
     </span>
   );
 }

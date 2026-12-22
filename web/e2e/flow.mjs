@@ -7,7 +7,7 @@ const SHOTS = process.env.SHOTS || "shots";
 const out = (n) => `${SHOTS}/${n}.png`;
 const errors = [];
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Pacific/Honolulu" });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Pacific/Honolulu", reducedMotion: process.env.REDUCED ? "reduce" : "no-preference" });
 const page = await ctx.newPage();
 // Screenshots wait for any screen transition to finish, so they show the settled screen.
 const rawShot = page.screenshot.bind(page);

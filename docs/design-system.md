@@ -150,6 +150,25 @@ The browser walkthrough can run axe-core on every screen it photographs (desktop
 - The sign-in screen has `main` and `aside` landmarks.
 - A screen transition the browser cuts short (for example by resizing the window) no longer reports an error.
 
+## Regression results
+
+The final check of the redesign, run on 2026-12-22:
+
+| Check | Result |
+|---|---|
+| Files changed outside `web/` and `docs/` | None: no migrations, functions, workflows or scripts |
+| Data, auth and money code (`web/src/lib`) | Unchanged. The only new file is `motion.ts` |
+| Database reads, writes, function calls, sign-in and routes in the screens | Unchanged. One table row gained a styling attribute |
+| Database tests (`supabase/tests/run_local.sh`) | All passed, including 40 concurrent POs numbered with no gaps |
+| Type check and build | Pass |
+| Lint | 19 warnings, against 18 before the redesign. The new one is a dev-only fast-refresh note in `main.tsx` |
+| Browser walkthrough, 20 steps, desktop and phone | Pass, with only the 4 expected 400 responses from refused actions |
+| The same walkthrough with reduced motion | Pass: every screen works with transitions off, and figures show their final values |
+| axe-core scan of about 40 screens | No issues |
+| Live site, read-only check of every page | No errors and no security-policy blocks |
+
+To run the walkthrough with reduced motion, set `REDUCED=1`.
+
 ## Implementation phases
 
 | Phase | Scope | Status |
@@ -163,4 +182,4 @@ The browser walkthrough can run axe-core on every screen it photographs (desktop
 | 7 | PO list, PO detail and PO form | Done |
 | 8 | Receiving, vendors, invoices, payments, approvals, reports, settings | Done |
 | 9 | Performance, accessibility and responsive pass | Done |
-| 10 | Regression: the full browser test passes unchanged in what it checks | Passing |
+| 10 | Regression: database tests, walkthrough with and without motion, accessibility scan, live check | Done |
