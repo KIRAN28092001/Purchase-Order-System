@@ -92,7 +92,10 @@ function run(kind: Exclude<Kind, null>, apply: () => void, hero: HTMLElement | n
     await settled(kind === "tab" ? 160 : 420);
   });
   running = vt;
-  vt.finished.finally(() => {
+  // A transition the browser cuts short (a resize, a newer navigation) rejects these
+  // promises. The navigation itself has already happened, so there's nothing to report.
+  vt.ready.catch(() => {});
+  vt.finished.catch(() => {}).then(() => {
     if (running !== vt) return;
     running = null;
     delete root.dataset.vt;
@@ -135,5 +138,6 @@ export function enterWorkspace() {
     flushSync(() => holdLogin(false));
     await settled(500);
   });
-  vt.finished.finally(() => delete root.dataset.vt);
+  vt.ready.catch(() => {});
+  vt.finished.catch(() => {}).then(() => delete root.dataset.vt);
 }

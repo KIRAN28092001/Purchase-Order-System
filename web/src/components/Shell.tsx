@@ -105,7 +105,7 @@ export function Shell({ crumbs, children }: { crumbs: [string, string?][]; child
             </button>
             {open === "n" && (
               <div className="notif">
-                <div className="card-h"><h3>Notifications</h3>{unreadCount > 0 && <div className="acts"><button className="btn sm ghost" onClick={markAll}>Mark all read</button></div>}</div>
+                <div className="card-h"><h2>Notifications</h2>{unreadCount > 0 && <div className="acts"><button className="btn sm ghost" onClick={markAll}>Mark all read</button></div>}</div>
                 {notes.length === 0 ? <div className="empty">No notifications yet.</div> : (
                   <ul className="list">{notes.map((n) => (
                     <li key={n.id} className={n.is_read ? "" : "unread"} onClick={() => openNote(n)}>

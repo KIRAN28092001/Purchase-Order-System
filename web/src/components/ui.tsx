@@ -1,5 +1,5 @@
 import { Figure } from "./Figure";
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { label, STATUS_COLOR } from "../lib/format";
 
 const PATHS: Record<string, ReactNode> = {
@@ -71,7 +71,7 @@ export function Modal({ title, children, footer, onClose, wide }: {
   return (
     <div className="modal-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
-        <div className="mh">{title}</div>
+        <h2 className="mh">{title}</h2>
         <div className="mb">{children}</div>
         <div className="mf">{footer}</div>
       </div>
@@ -82,9 +82,16 @@ export function Modal({ title, children, footer, onClose, wide }: {
 export function Field({ label: l, children, req, hint, className = "" }: {
   label: string; children: ReactNode; req?: boolean; hint?: string; className?: string;
 }) {
+  // The label names the first control inside, whatever markup wraps it.
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const c = box.current?.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea");
+    if (c && !c.getAttribute("aria-label")) c.setAttribute("aria-labelledby", id);
+  });
   return (
-    <div className={`f ${className}`}>
-      <label>{l}{req && <span className="req"> *</span>}</label>
+    <div className={`f ${className}`} ref={box}>
+      <label id={id}>{l}{req && <span className="req"> *</span>}</label>
       {children}
       {hint && <div className="hint">{hint}</div>}
     </div>

@@ -14,8 +14,22 @@ const rawShot = page.screenshot.bind(page);
 page.screenshot = async (o) => {
   await page.waitForFunction(() => !document.documentElement.dataset.vt, null, { timeout: 5000 }).catch(() => {});
   await page.waitForTimeout(800);
+  if (process.env.AXE) await axeCheck(page, o?.path);
   return rawShot(o);
 };
+// Optional accessibility scan (set AXE to the path of axe.min.js): runs axe on every
+// screen the walkthrough photographs and prints a summary at the end.
+const axeSeen = new Map();
+async function axeCheck(pg, label) {
+  const fs = await import("node:fs");
+  // Evaluated through the browser's debugging protocol, which the page's security policy
+  // doesn't apply to (it rightly refuses injected script tags).
+  if (!(await pg.evaluate(() => Boolean(window.axe)))) await pg.evaluate(fs.readFileSync(process.env.AXE, "utf8") + ";0");
+  const res = await pg.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"], runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "best-practice"] })).violations
+    .map((v) => ({ id: v.id, impact: v.impact, help: v.help, n: v.nodes.length, where: v.nodes.slice(0, 3).map((x) => x.target.join(" ")) }))).catch((e) => [{ id: "axe-error", help: String(e), n: 0, where: [] }]);
+  for (const v of res) { const k = v.id; const e = axeSeen.get(k) || { ...v, screens: [] }; e.screens.push(String(label || "").split("/").pop()); axeSeen.set(k, e); }
+}
+process.on("exit", () => { if (process.env.AXE) console.log("AXE", JSON.stringify([...axeSeen.values()], null, 1)); });
 page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
 page.on("console", (m) => { if (m.type() === "error") errors.push("console: " + m.text()); });
 
@@ -113,7 +127,7 @@ if (previewTotal !== dbTotal) throw new Error("preview total differs from databa
 await page.screenshot({ path: out("04-po-submitted"), fullPage: true });
 // coordinator can't approve own
 if (await page.locator("button:has-text('Approve')").count()) throw new Error("coordinator sees Approve");
-if (await page.locator("h3:has-text('Budget check')").count()) throw new Error("coordinator sees the budget check");
+if (await page.locator("h2:has-text('Budget check')").count()) throw new Error("coordinator sees the budget check");
 step("coordinator created and submitted " + poNo);
 
 // PM approves L1
@@ -121,7 +135,7 @@ await login("pm@example.test");
 await page.waitForSelector("text=Waiting for your approval");
 await page.screenshot({ path: out("05-dashboard-pm") });
 await page.click(`a:has-text("${poNo}")`);
-await page.waitForSelector("h3:has-text('Budget check')");
+await page.waitForSelector("h2:has-text('Budget check')");
 await page.waitForSelector("text=Within budget");
 await page.screenshot({ path: out("05a-po-budget-check"), fullPage: true });
 await page.click("button:has-text('Approve')");
@@ -279,7 +293,7 @@ await field(page, "Phone").locator("input").fill("808-555-0100");
 await page.fill("textarea[placeholder='Printed at the end of every PO PDF']", "Deliver to site between 7 am and 3 pm.");
 await page.click("button:has-text('Save')"); await page.waitForSelector("text=Company details saved");
 await page.click("a[href='/purchase-orders']"); await page.click(`a:has-text("${poNo}")`);
-await page.waitForSelector("h3:has-text('Documents')");
+await page.waitForSelector("h2:has-text('Documents')");
 // Headless Chromium downloads a PDF rather than showing it, so watch for the signed file request.
 const [signed] = await Promise.all([
   ctx.waitForEvent("request", { predicate: (r) => r.method() === "GET" && r.url().includes("/storage/v1/object/sign/"), timeout: 30000 }),
@@ -341,7 +355,7 @@ await page.click(".tabs a:has-text('Settings')"); await page.waitForSelector(".p
 if (!(await page.locator("input[aria-label='Approvals in the app']").isDisabled())) throw new Error("approvals can be turned off");
 await page.uncheck("input[aria-label='Reconciliation in the app']"); await page.waitForSelector("text=Notifications turned off");
 await page.uncheck("input[aria-label='Budgets by email']"); await page.waitForSelector("text=Email turned off");
-await page.waitForSelector("h3:has-text('Email sending')");
+await page.waitForSelector("h2:has-text('Email sending')");
 await page.reload(); await page.waitForSelector(".pref");
 if (await page.locator("input[aria-label='Reconciliation in the app']").isChecked()) throw new Error("setting didn't stick");
 if (await page.locator("input[aria-label='Budgets by email']").isChecked()) throw new Error("email setting didn't stick");

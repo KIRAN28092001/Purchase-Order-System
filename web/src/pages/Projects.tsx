@@ -160,7 +160,7 @@ export function ProjectPage() {
       </div>
       <div id="sec-budget" style={{ marginBottom: 16 }}><BudgetCard projectId={proj.id} jobNumber={proj.job_number} /></div>
       <div id="sec-pos" className="card">
-        <div className="card-h"><h3>Purchase orders</h3></div>
+        <div className="card-h"><h2>Purchase orders</h2></div>
         <POTable rows={pos} showJob={false} empty="No purchase orders on this project yet." />
       </div>
       {editing && <ProjectForm project={proj} people={people} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}

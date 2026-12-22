@@ -79,7 +79,7 @@ function List({ unread }: { unread: boolean }) {
         {rows.length === 0 ? <Empty>{unread ? "You're all caught up." : "No notifications yet."}</Empty> :
           <ul className="nlist" style={{ listStyle: "none", margin: 0, padding: 0 }}>{rows.map((n) => (
             <li key={n.id} className={n.is_read ? "" : "unread"}>
-              <span className={`ndot ${n.is_read ? "off" : ""}`} aria-label={n.is_read ? undefined : "Unread"} />
+              <span className={`ndot ${n.is_read ? "off" : ""}`} {...(n.is_read ? { "aria-hidden": true } : { role: "img", "aria-label": "Unread" })} />
               <div className="nmain">
                 {n.link ? <a href={n.link} onClick={(e) => { e.preventDefault(); if (!n.is_read) markRead([n.id]); nav(n.link!); }}>{n.title}</a> : <div className="t1">{n.title}</div>}
                 {n.body && <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{n.body}</div>}
@@ -125,7 +125,7 @@ function Settings() {
   if (!data) return <Loading />;
   return <>
     <div className="card">
-      <div className="card-h"><h3>What you're told about</h3></div>
+      <div className="card-h"><h2>What you're told about</h2></div>
       {CATEGORIES.map((c) => {
         const p = pref(c.k);
         return (
@@ -147,7 +147,7 @@ function Settings() {
       Emails come from the MCA Procurement Gmail account. Turning a kind off in the app stops its emails too. Approvals and budget
       adjustments waiting for you also show on <Link to="/approvals">Approvals</Link>.</p>
     {mail && <div className="card" style={{ marginTop: 16 }}>
-      <div className="card-h"><h3>Email sending</h3><span className="faint" style={{ fontSize: 12.5 }}>Administrators only</span></div>
+      <div className="card-h"><h2>Email sending</h2><span className="faint" style={{ fontSize: 12.5 }}>Administrators only</span></div>
       <div className="card-b" style={{ fontSize: 13.5 }}>
         {!mail.enabled ? <p style={{ margin: 0 }}>Email copies are turned off in settings (<code>email_notifications_enabled</code>).</p> : <>
           <p style={{ margin: "0 0 6px" }}>{mail.sent_24h} sent in the last day{mail.last_sent ? `, last at ${fdatetime(mail.last_sent)}` : ""}. {mail.waiting} waiting to go out.

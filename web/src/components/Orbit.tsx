@@ -19,10 +19,23 @@ export function Orbit() {
     let stop: (() => void) | null = null;
     let live = true;
     const light = (navigator.hardwareConcurrency || 8) <= 4 || window.devicePixelRatio > 2.5;
-    import("./orbit-scene").then(({ mountOrbit }) => {
-      if (live && ref.current) stop = mountOrbit(ref.current, { still: reducedMotion(), light });
-    }).catch(() => live && setFailed(true));
-    return () => { live = false; stop?.(); };
+    // Building the scene is one burst of work. Start it once the browser is idle and the
+    // person isn't typing, so it never lands in the middle of a keystroke.
+    let timer = 0, started = false;
+    const begin = () => {
+      if (started || !live) return;
+      started = true;
+      window.removeEventListener("keydown", onKey, true);
+      import("./orbit-scene").then(({ mountOrbit }) => {
+        if (live && ref.current) stop = mountOrbit(ref.current, { still: reducedMotion(), light });
+      }).catch(() => live && setFailed(true));
+    };
+    const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 300));
+    const schedule = (ms: number) => { window.clearTimeout(timer); timer = window.setTimeout(() => idle(begin, { timeout: 1000 }), ms); };
+    const onKey = () => schedule(1500);
+    window.addEventListener("keydown", onKey, true);
+    schedule(250);
+    return () => { live = false; window.clearTimeout(timer); window.removeEventListener("keydown", onKey, true); stop?.(); };
   }, [mode]);
   if (mode === "svg" || failed) return <OrbitSvg />;
   return <canvas ref={ref} className="orbit" aria-hidden="true" />;

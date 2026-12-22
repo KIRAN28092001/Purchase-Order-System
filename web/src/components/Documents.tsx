@@ -78,7 +78,7 @@ export function DocumentsCard({ filter, targets, labels, people, reloadKey, titl
 
   return (
     <div className="card">
-      <div className="card-h"><h3>{title}</h3>
+      <div className="card-h"><h2>{title}</h2>
         {allowed.length > 0 && <div className="acts"><button className="btn sm" onClick={() => setAdding(true)}><Icon n="plus" />Attach file</button></div>}</div>
       {docs.length === 0 ? <Empty>No documents yet.</Empty> : (
         <ul className="list">{docs.map((d) => (

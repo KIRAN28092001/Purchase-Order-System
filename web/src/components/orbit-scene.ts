@@ -338,28 +338,58 @@ export function mountOrbit(canvas: HTMLCanvasElement, opts: Opts): () => void {
   let raf = 0;
   let last = performance.now();
   let elapsed = opts.still ? 4 : 0;
+  let disposed = false;
+  let stopped = opts.still;
+  // Adaptive quality. If the device can't hold about 30 frames a second, drop the shadows
+  // and the pixel ratio; if it still can't, settle on a single still frame so the sign-in
+  // form never competes with the scene for the main thread.
+  // Judged over each second of wall time, so a very slow device steps down within seconds.
+  let level = 0, slowSum = 0, slowN = 0, frames = 0;
+  const adapt = (ms: number) => {
+    if (++frames < 4) return; // the first frames include shader warm-up
+    slowSum += ms; slowN++;
+    if (slowSum < 1000 && slowN < 60) return;
+    const avg = slowSum / slowN; slowSum = 0; slowN = 0;
+    if (avg <= 34) return;
+    if (level === 0) {
+      level = 1; renderer.shadowMap.enabled = false; renderer.setPixelRatio(1); resize();
+      scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; for (const x of [m].flat()) if (x) x.needsUpdate = true; });
+    } else { stopped = true; cancelAnimationFrame(raf); }
+  };
   const frame = (now: number) => {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const ms = now - last;
+    const dt = Math.min(0.05, ms / 1000);
     last = now;
     elapsed += dt;
     step(dt, elapsed);
     renderer.render(scene, camera);
-    raf = requestAnimationFrame(frame);
+    adapt(ms);
+    if (!stopped) raf = requestAnimationFrame(frame);
   };
   const onVisibility = () => {
     cancelAnimationFrame(raf);
-    if (!document.hidden && !opts.still) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    if (!document.hidden && !stopped) { last = performance.now(); raf = requestAnimationFrame(frame); }
   };
-  if (opts.still) {
-    // Reduced motion: one composed frame, no movement.
-    step(0, elapsed);
-    renderer.render(scene, camera);
-  } else {
-    raf = requestAnimationFrame(frame);
-    document.addEventListener("visibilitychange", onVisibility);
-  }
+  const start = () => {
+    if (disposed) return;
+    canvas.classList.add("on");
+    if (opts.still) {
+      // Reduced motion: one composed frame, no movement.
+      step(0, elapsed);
+      renderer.render(scene, camera);
+    } else {
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+      document.addEventListener("visibilitychange", onVisibility);
+    }
+  };
+  // Compile the shaders before the first frame. Where the browser can compile in parallel,
+  // this keeps the work off the main thread instead of stalling the first render.
+  const compiling = (renderer as unknown as { compileAsync?: (s: THREE.Object3D, c: THREE.Camera) => Promise<unknown> }).compileAsync;
+  if (compiling) compiling.call(renderer, scene, camera).then(start, start); else start();
 
   return () => {
+    disposed = true;
     cancelAnimationFrame(raf);
     ro.disconnect();
     window.removeEventListener("pointermove", onPointer);

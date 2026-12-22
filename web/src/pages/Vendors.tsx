@@ -152,8 +152,8 @@ export function VendorPage() {
         <Stat l="Insurance" v={manage ? (tax?.insurance_expires_on ? fdate(tax.insurance_expires_on) : "Not on file") : "Restricted"} bad={Boolean(insExpired)} s={insExpired ? "Expired" : undefined} />
       </div>
       <div className="grid g-7-5">
-        <div className="card"><div className="card-h"><h3>Purchase orders</h3></div><POTable rows={pos} empty="No POs with this vendor on projects you can see." /></div>
-        <div className="card"><div className="card-h"><h3>Contact</h3></div><div className="card-b">
+        <div className="card"><div className="card-h"><h2>Purchase orders</h2></div><POTable rows={pos} empty="No POs with this vendor on projects you can see." /></div>
+        <div className="card"><div className="card-h"><h2>Contact</h2></div><div className="card-b">
           <dl className="kv">
             <dt>Contact</dt><dd>{v.contact_name || "Not set"}</dd>
             <dt>Phone</dt><dd>{v.phone || "Not set"}</dd>

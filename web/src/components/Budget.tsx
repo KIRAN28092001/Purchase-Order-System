@@ -64,7 +64,7 @@ export function BudgetCard({ projectId, jobNumber, onChanged }: { projectId: str
   return (
     <div className="card">
       <div className="card-h">
-        <h3>Budget {info.locked_at ? <Badge s="approved" text="Locked" /> : <Badge s="draft" text="Draft" />}</h3>
+        <h2>Budget {info.locked_at ? <Badge s="approved" text="Locked" /> : <Badge s="draft" text="Draft" />}</h2>
         <div className="acts">
           {info.can_draft && <button className="btn sm" onClick={() => setDialog("draft")}>{rows.some((r) => Number(r.original_amount)) ? "Edit draft" : "Set budget"}</button>}
           {info.can_lock && <button className="btn sm pri" onClick={() => setDialog("lock")}>Lock budget</button>}
@@ -125,7 +125,7 @@ function Adjustments({ list, canDecide, onChanged }: { list: Adjustment[]; canDe
   };
   return (
     <>
-      <div className="card-h" style={{ borderTop: "1px solid var(--border)" }}><h3>Budget adjustments</h3></div>
+      <div className="card-h" style={{ borderTop: "1px solid var(--border)" }}><h2>Budget adjustments</h2></div>
       <ul className="list rlist">{list.map((a) => (
         <li key={a.id} style={{ alignItems: "flex-start", opacity: ["cancelled", "rejected"].includes(a.status) ? 0.7 : 1 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -271,7 +271,7 @@ function AdjustModal({ projectId, jobNumber, rows, codes, onClose, onDone }: {
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy} onClick={save}>{busy ? "Sending" : "Request adjustment"}</button></>}>
       <p className="muted" style={{ marginTop: 0 }}>Use a positive amount to add budget and a negative amount to take it away. To move money between cost codes, enter both sides. Someone with budget rights, other than you, approves it.</p>
       <div className="tw"><table className="t">
-        <thead><tr><th>Cost code</th><th className="r">Budget now</th><th className="r" style={{ width: 160 }}>Change</th><th className="r">Budget after</th><th style={{ width: 40 }} /></tr></thead>
+        <thead><tr><th>Cost code</th><th className="r">Budget now</th><th className="r" style={{ width: 160 }}>Change</th><th className="r">Budget after</th><th style={{ width: 40 }}><span className="sr">Remove</span></th></tr></thead>
         <tbody>{lines.map((l, i) => {
           const now = centsOf(byCode[l.cc]?.budget_amount), c = signedCents(l.amt);
           return (
@@ -303,7 +303,7 @@ export function PoBudgetCard({ poId, reloadKey }: { poId: string; reloadKey?: un
     && (centsOf(r.remaining_after) < 0n || !r.budgeted));
   return (
     <div className="card">
-      <div className="card-h"><h3>Budget check</h3>{over.length > 0 ? <Badge s="rejected" text="Over budget" /> : <Badge s="approved" text="Within budget" />}</div>
+      <div className="card-h"><h2>Budget check</h2>{over.length > 0 ? <Badge s="rejected" text="Over budget" /> : <Badge s="approved" text="Within budget" />}</div>
       <ul className="list">{data.map((r) => {
         const after = centsOf(r.remaining_after), b = centsOf(r.budget_amount);
         const usedAfter = b > 0n ? Number(((centsOf(r.committed_amount) + centsOf(r.change_amount)) * 10000n) / b) / 10000 : 0;

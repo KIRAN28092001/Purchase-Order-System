@@ -10,13 +10,13 @@ function AuthCard({ title, lead, children }: { title: string; lead?: string; chi
   return (
     <div className="stage">
       <Orbit />
-      <div className="stage-copy">
+      <aside className="stage-copy" aria-label="About MCA Procurement">
         <div className="eyebrow">MC Aquatic Construction</div>
-        <h2>Every purchase, delivery, invoice and payment, in one orbit.</h2>
+        <p className="stage-title">Every purchase, delivery, invoice and payment, in one orbit.</p>
         <p>Procurement and cost control for every MCA job, from the first PO to the last payment.</p>
         <div className="lc-steps"><span>PO</span><span>Approval</span><span>Delivery</span><span>Invoice</span><span>Payment</span></div>
-      </div>
-      <div className="panel">
+      </aside>
+      <main className="panel">
         <div className="brand">
           <div className="logo">MCA</div>
           <div><b>MCA Procurement</b><span>MC Aquatic Construction</span></div>
@@ -24,7 +24,7 @@ function AuthCard({ title, lead, children }: { title: string; lead?: string; chi
         <h1>{title}</h1>
         {lead && <p className="lead">{lead}</p>}
         {children}
-      </div>
+      </main>
     </div>
   );
 }

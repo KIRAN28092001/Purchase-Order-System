@@ -60,7 +60,7 @@ function Users() {
       </div>
       {rows.length === 0 ? <Empty>No users here.</Empty> : (
         <div className="tw"><table className="t cards">
-          <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Status</th><th>Joined</th><th /></tr></thead>
+          <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Status</th><th>Joined</th><th><span className="sr">Actions</span></th></tr></thead>
           <tbody>{rows.map((p) => (
             <tr key={p.id}>
               <td data-l="Name">{p.full_name || <span className="faint">No name</span>}{p.job_title && <div className="faint" style={{ fontSize: 12 }}>{p.job_title}</div>}</td>
@@ -113,7 +113,7 @@ function UserForm({ user, roles, depts, current, onClose, onSaved }: {
           <option value="">None</option>{depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field> : <div />}
         <label className="check span2"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Active. Inactive users can sign in but see nothing.</label>
       </div>
-      <h4 style={{ margin: "18px 0 8px" }}>Roles</h4>
+      <h3 style={{ margin: "18px 0 8px" }}>Roles</h3>
       <div className="grid g2" style={{ gap: 8 }}>
         {roles.map((r) => (
           <label key={r.id} className="check" style={{ alignItems: "flex-start" }}>
@@ -153,13 +153,13 @@ function ApprovalRules() {
   };
   return (
     <div className="card">
-      <div className="card-h"><h3>Approval levels</h3><div className="acts"><button className="btn sm pri" onClick={() => setEditing("new")}><Icon n="plus" />Add level</button></div></div>
+      <div className="card-h"><h2>Approval levels</h2><div className="acts"><button className="btn sm pri" onClick={() => setEditing("new")}><Icon n="plus" />Add level</button></div></div>
       <div className="card-b" style={{ paddingBottom: 0 }}>
         <p className="muted" style={{ marginTop: 0 }}>A level applies when the PO total is at least its minimum. Approvals go in level order. Changes apply to POs submitted after you save; POs already in review keep their levels.</p>
       </div>
       {data.rules.length === 0 ? <Empty>No approval levels. POs can't be submitted until there is at least one.</Empty> : (
         <div className="tw"><table className="t">
-          <thead><tr><th>Level</th><th className="r">Applies from</th><th>Approver</th><th /></tr></thead>
+          <thead><tr><th>Level</th><th className="r">Applies from</th><th>Approver</th><th><span className="sr">Actions</span></th></tr></thead>
           <tbody>{data.rules.map((r) => (
             <tr key={r.id}><td>L{r.level}</td><td className="r num">{money(r.min_amount)}</td><td>{who(r)}</td>
               <td className="r"><button className="btn sm" onClick={() => setEditing(r)}>Edit</button> <button className="btn sm danger" onClick={() => setRemoving(r)}>Remove</button></td></tr>))}</tbody>
@@ -240,7 +240,7 @@ function Numbering() {
   };
   return (
     <div className="grid g2">
-      <div className="card"><div className="card-h"><h3>PO number format</h3></div><div className="card-b stack">
+      <div className="card"><div className="card-h"><h2>PO number format</h2></div><div className="card-b stack">
         <Field label="Template" hint="Tokens: {JOB} {DEPT} {YEAR} {YY} {MONTH} {SEQ}. {SEQ} is required.">
           <input className="inp num" value={form.template} maxLength={80} onChange={(e) => setF({ ...form, template: e.target.value })} /></Field>
         <Field label="Counter runs per" hint="Job needs {JOB}. Year needs {YEAR} or {YY}.">
@@ -251,7 +251,7 @@ function Numbering() {
         {err && <div className="err" role="alert">{err}</div>}
         <div><button className="btn pri" disabled={busy || !f} onClick={save}>{busy ? "Saving" : "Save format"}</button></div>
       </div></div>
-      <div className="card"><div className="card-h"><h3>History</h3></div>
+      <div className="card"><div className="card-h"><h2>History</h2></div>
         <ul className="list">{data.map((s) => (
           <li key={s.id}><div style={{ flex: 1 }}><div className="t1 num">{s.template}</div><div className="t2">Per {s.scope}, {s.sequence_length} digits · {fdate(s.created_at)}</div></div>
             {s.is_active && <Badge s="active" text="In use" />}</li>))}</ul>
@@ -284,9 +284,9 @@ function CostCodes() {
   };
   return (
     <div className="card">
-      <div className="card-h"><h3>Cost codes</h3><div className="acts"><button className="btn sm pri" onClick={() => open("new")}><Icon n="plus" />Add cost code</button></div></div>
+      <div className="card-h"><h2>Cost codes</h2><div className="acts"><button className="btn sm pri" onClick={() => open("new")}><Icon n="plus" />Add cost code</button></div></div>
       <div className="tw"><table className="t">
-        <thead><tr><th>Code</th><th>Name</th><th className="r">Order</th><th>Status</th><th /></tr></thead>
+        <thead><tr><th>Code</th><th>Name</th><th className="r">Order</th><th>Status</th><th><span className="sr">Actions</span></th></tr></thead>
         <tbody>{data.map((c) => (
           <tr key={c.id}><td className="num">{c.code}</td><td>{c.name}</td><td className="r num">{c.sort_order}</td>
             <td>{c.is_active ? <Badge s="active" /> : <Badge s="cancelled" text="Inactive" />}</td>
@@ -330,7 +330,7 @@ function Company() {
   };
   return (
     <div className="card">
-      <div className="card-h"><h3>Company details on PO PDFs</h3></div>
+      <div className="card-h"><h2>Company details on PO PDFs</h2></div>
       <div className="card-b">
         <p className="faint" style={{ marginTop: 0, fontSize: 12.5 }}>Printed at the top of every PO PDF. A PDF already stored for a revision keeps what it was made with.</p>
         <div className="fg" style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}>

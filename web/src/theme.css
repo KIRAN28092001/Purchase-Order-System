@@ -132,7 +132,7 @@ a{transition:color var(--d-hover) var(--e-ui)}
 /* ---------- cards ---------- */
 .card{border-radius:var(--r);border-color:var(--border);box-shadow:var(--shadow)}
 .card-h{padding:15px 20px;border-bottom-color:var(--border)}
-.card-h h3{font-size:14px;font-weight:600;letter-spacing:-.012em}
+.card-h h2{font-size:14px;font-weight:600;letter-spacing:-.012em}
 .card-b{padding:18px 20px}
 .grid{gap:18px}
 
@@ -287,7 +287,7 @@ table.t{font-size:13px}
 .stage-copy{position:relative;z-index:2;align-self:end;max-width:520px;padding-bottom:4vh;animation:copy-in 1100ms var(--e-out) 250ms backwards}
 .stage-copy .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--brass);display:flex;align-items:center;gap:10px}
 .stage-copy .eyebrow::before{content:"";width:28px;height:1px;background:var(--brass)}
-.stage-copy h2{font-size:clamp(30px,3.4vw,46px);font-weight:600;letter-spacing:-.035em;line-height:1.04;margin:16px 0 14px;color:#fff;text-wrap:balance}
+.stage-copy .stage-title{font-size:clamp(30px,3.4vw,46px);font-weight:600;letter-spacing:-.035em;line-height:1.04;margin:16px 0 14px;color:#fff;text-wrap:balance}
 .stage-copy p{color:var(--ink-text-2);font-size:15px;max-width:440px;margin:0}
 .stage-copy .lc-steps{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:22px;font-family:var(--mono);font-size:11px;color:var(--ink-text-3);letter-spacing:.04em}
 .stage-copy .lc-steps span{display:inline-flex;align-items:center;gap:6px}
@@ -471,7 +471,7 @@ table.t{font-size:13px}
 
 /* PO detail: the revision and its lines read as one document */
 .doc-card{border-top:3px solid var(--ink-900)}
-.doc-card .card-h h3{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.doc-card .card-h h2{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .doc-no{font-family:var(--mono);font-size:11.5px;letter-spacing:.04em;color:var(--brass);background:var(--ink-900);padding:3px 8px;border-radius:5px}
 .doc-card .sum .tot{font-size:18px;border-top:2px solid var(--ink-900)}
 .doc-card .sum .tot .num{font-size:20px;letter-spacing:-.02em}
@@ -480,7 +480,7 @@ table.t{font-size:13px}
 /* PO form: steps in brass, the summary as a dark receipt */
 .fs .card-h .n{background:transparent;color:var(--brass);box-shadow:inset 0 0 0 1.5px var(--brass);font-family:var(--mono)}
 .receipt{background:linear-gradient(180deg,var(--ink-850),var(--ink-950));color:var(--ink-text);border:1px solid var(--ink-line);box-shadow:0 18px 40px -18px rgba(6,11,21,.55)}
-.receipt h3{margin:0 0 12px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--brass);font-weight:600}
+.receipt h2{margin:0 0 12px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--brass);font-weight:600}
 .receipt .row span:first-child{color:var(--ink-text-2)}
 .receipt .row{border-bottom:1px dashed rgba(158,171,193,.16)}
 .receipt .tot{border-top:0;border-bottom:0;margin-top:10px;padding-top:14px;align-items:baseline}
@@ -516,3 +516,13 @@ table.t{font-size:13px}
 @media print{.rpt tfoot td{background:none;color:inherit}.mono-av{display:none}}
 .rcv-page{grid-template-columns:minmax(0,3fr) minmax(300px,1fr)}
 @media (max-width:1500px){.rcv-page{grid-template-columns:minmax(0,1fr)}}
+
+/* ---------- accessibility pass ---------- */
+.exc.faint{color:var(--text-3)}
+p a:not(.btn),.callout a:not(.btn),.muted a:not(.btn),.faint a:not(.btn){text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px}
+.tw[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+h2.mh{margin:0;font-size:inherit;font-weight:inherit;letter-spacing:inherit}
+.lifecycle[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.stage canvas.orbit{opacity:0;transition:opacity 1.1s var(--e-out)}
+.stage canvas.orbit.on{opacity:1}
+@media (prefers-reduced-motion: reduce){.stage canvas.orbit{transition:none}}

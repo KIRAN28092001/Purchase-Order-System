@@ -42,7 +42,7 @@ export function Dashboard() {
         </div>
         <div className="grid g-7-5" style={{ marginBottom: 16 }}>
           <div className="card">
-            <div className="card-h"><h3>Projects</h3><div className="acts"><span className="cov-key" aria-hidden="true"><i className="c1" />Committed <i className="c2" />Pending</span><Link to="/projects" className="btn sm ghost">All projects</Link></div></div>
+            <div className="card-h"><h2>Projects</h2><div className="acts"><span className="cov-key" aria-hidden="true"><i className="c1" />Committed <i className="c2" />Pending</span><Link to="/projects" className="btn sm ghost">All projects</Link></div></div>
             {data.projects.length === 0 ? <div className="empty">No active projects you can see.</div> : (
               <div className="tw"><table className="t cards">
                 <thead><tr><th>Job</th><th>Project</th><th className="r">Contract</th><th className="r">Committed</th><th>Of contract</th></tr></thead>
@@ -61,7 +61,7 @@ export function Dashboard() {
           </div>
           <div className="stack">
           <div className="card">
-            <div className="card-h"><h3>Waiting for your approval</h3>{queue.length > 0 && <div className="acts"><Link to="/approvals" className="btn sm ghost">Open queue</Link></div>}</div>
+            <div className="card-h"><h2>Waiting for your approval</h2>{queue.length > 0 && <div className="acts"><Link to="/approvals" className="btn sm ghost">Open queue</Link></div>}</div>
             {queue.length === 0 ? <div className="empty">Nothing is waiting on you.</div> : (
               <ul className="list">{queue.slice(0, 6).map((p) => (
                 <li key={p.id}>
@@ -77,7 +77,7 @@ export function Dashboard() {
           </div>
         </div>
         <div className="card">
-          <div className="card-h"><h3>Recent purchase orders</h3><div className="acts"><Link to="/purchase-orders" className="btn sm ghost">All POs</Link></div></div>
+          <div className="card-h"><h2>Recent purchase orders</h2><div className="acts"><Link to="/purchase-orders" className="btn sm ghost">All POs</Link></div></div>
           <POTable rows={data.pos.slice(0, 10)} empty="No purchase orders yet. Create the first one from a project." />
         </div>
       </>

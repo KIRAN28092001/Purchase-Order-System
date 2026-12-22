@@ -131,6 +131,25 @@ Committed and pending are told apart by texture as well as color, and each bar h
 - Focus rings are visible on light and dark surfaces. Text on the band keeps at least 4.5:1 contrast.
 - Nothing that matters appears only on hover.
 
+## Performance
+
+- Every screen but the dashboard loads in its own chunk. Once you're signed in, the rest download in the background, so moving between screens doesn't wait. The main bundle went from 194 KB to 153 KB compressed. Most of what's left is React, the router and the Supabase client.
+- The orbit scene (150 KB compressed) loads only on the sign-in screen, and only once the browser is idle and nobody is typing. It compiles its shaders before the first frame and fades in when ready.
+- The scene watches its own frame rate. If a device can't hold about 30 frames a second, it drops shadows and resolution; if that isn't enough, it settles on one still frame.
+- Measured on the sign-in screen with the CPU slowed 4x and 3D drawn in software (worse than any real device): the form is usable in about 0.5 s, and a keystroke shows up within 15 to 50 ms.
+
+## Accessibility checks
+
+The browser walkthrough can run axe-core on every screen it photographs (desktop and phone, about 40 screens), with `AXE=/path/to/axe.min.js`. The latest run finds no WCAG 2.1 A or AA issues and no best-practice issues. Fixes from this pass:
+
+- Section headings are `h2` under each page's `h1`, and dialog titles are `h2`.
+- Every form label is tied to its control.
+- Action columns have a hidden "Actions" header.
+- A table that scrolls sideways becomes a named, focusable region, so keyboard users can scroll it.
+- Links inside sentences are underlined, and quiet exception text passes contrast.
+- The sign-in screen has `main` and `aside` landmarks.
+- A screen transition the browser cuts short (for example by resizing the window) no longer reports an error.
+
 ## Implementation phases
 
 | Phase | Scope | Status |
@@ -143,5 +162,5 @@ Committed and pending are told apart by texture as well as color, and each bar h
 | 6 | Dashboard and project workspace compositions | Done |
 | 7 | PO list, PO detail and PO form | Done |
 | 8 | Receiving, vendors, invoices, payments, approvals, reports, settings | Done |
-| 9 | Performance, accessibility and responsive pass | Ongoing per phase |
+| 9 | Performance, accessibility and responsive pass | Done |
 | 10 | Regression: the full browser test passes unchanged in what it checks | Passing |

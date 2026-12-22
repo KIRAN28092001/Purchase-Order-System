@@ -27,7 +27,7 @@ export function ReceivingCard({ po, rows, receipts, lines, people, canReceive, c
   if (rows.length === 0) return null;
   return (
     <div className="card">
-      <div className="card-h"><h3>Receiving</h3>
+      <div className="card-h"><h2>Receiving</h2>
         <div className="acts">
           {canReturn && <button className="btn sm" onClick={() => setOpen("return")}>Record return</button>}
           {canReceive && <button className="btn sm pri" onClick={() => setOpen("receipt")}>Receive goods</button>}

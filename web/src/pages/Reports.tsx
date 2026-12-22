@@ -280,7 +280,7 @@ function Aging({ rows, view, setView }: { rows: Row[]; view: "vendor" | "detail"
       <Kpi l="Open credits" v={fmtCents(sum(rows, "credit_open"), false)} s="Credit notes not yet used" color="var(--green)" />
     </div>
     <div className="card">
-      <div className="card-h"><h3>Open payables</h3>
+      <div className="card-h"><h2>Open payables</h2>
         <div className="seg"><button className={view === "vendor" ? "on" : ""} onClick={() => setView("vendor")}>By vendor</button>
           <button className={view === "detail" ? "on" : ""} onClick={() => setView("detail")}>Every document</button></div></div>
       {rows.length === 0 ? <Empty>Nothing is owed.</Empty> : view === "vendor" ? (
@@ -324,10 +324,10 @@ function Monthly({ rows }: { rows: Row[] }) {
       {SERIES.map(([k, l, c]) => <Kpi key={k} l={`${l} to date`} v={fmtCents(centsOf(last[k] as number), false)} color={c} />)}
     </div>}
     <div className="card" style={{ marginBottom: 16 }}>
-      <div className="card-h"><h3>Committed, received, invoiced and paid to date</h3></div>
+      <div className="card-h"><h2>Committed, received, invoiced and paid to date</h2></div>
       <div className="card-b">{rows.length === 0 ? <Empty>Pick a date range.</Empty> : <LineChart labels={labels} series={series} title="Committed, received, invoiced and paid to date by month" />}</div>
     </div>
-    <div className="card"><div className="card-h"><h3>By month</h3><span className="faint" style={{ fontSize: 12.5 }}>Months where nothing moved are left out</span></div>
+    <div className="card"><div className="card-h"><h2>By month</h2><span className="faint" style={{ fontSize: 12.5 }}>Months where nothing moved are left out</span></div>
       <div className="tw"><table className="t cards rpt">
         <thead><tr><th>Month</th>{SERIES.map(([, l]) => <Fragment key={l}><th className="r">{l} in month</th></Fragment>)}{SERIES.map(([, l]) => <th key={l} className="r">{l} to date</th>)}</tr></thead>
         <tbody>{[...rows].reverse().filter((x) => MOVES.some((k) => Number(x[k]))).map((x) => <tr key={String(x.month)}>

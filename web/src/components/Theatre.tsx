@@ -52,7 +52,7 @@ export function Lifecycle({ history, po, amounts, showMoney }: {
   }
   const current = shown.findIndex((s) => !s.at);
   return (
-    <div className="card lifecycle" aria-label="Purchase order lifecycle">
+    <div className="card lifecycle">
       <ol>
         {shown.map((s, i) => {
           const state = s.end ? "end" : s.at ? (s.part ? "part" : "done") : i === current ? "now" : "todo";
@@ -128,7 +128,7 @@ export function Pipeline({ pos }: { pos: PipePo[] }) {
   const total = counts.reduce((a, x) => a + x.n, 0);
   return (
     <div className="card pipeline">
-      <div className="card-h"><h3>PO pipeline</h3><div className="acts"><span className="faint num">{total} {total === 1 ? "PO" : "POs"}</span></div></div>
+      <div className="card-h"><h2>PO pipeline</h2><div className="acts"><span className="faint num">{total} {total === 1 ? "PO" : "POs"}</span></div></div>
       <div className="card-b">
         {total === 0 ? <div className="faint">No purchase orders yet.</div> : <>
           <div className="pipe-bar" role="img" aria-label={counts.map((x) => `${x.n} ${x.l.toLowerCase()}`).join(", ")}>
@@ -148,7 +148,7 @@ export function SpendFlow({ committed, received, invoiced, paid }: { committed: 
   const base = Math.max(committed, received, invoiced, paid, 0);
   return (
     <div className="card spend">
-      <div className="card-h"><h3>Spend flow</h3><div className="acts"><span className="faint">Share of committed</span></div></div>
+      <div className="card-h"><h2>Spend flow</h2><div className="acts"><span className="faint">Share of committed</span></div></div>
       <div className="card-b">
         <dl>{rows.map(([l, v], i) => (
           <div key={l} style={{ "--i": i } as React.CSSProperties}>
