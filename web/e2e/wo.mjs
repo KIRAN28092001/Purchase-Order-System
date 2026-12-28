@@ -358,6 +358,22 @@ await rp.waitForSelector("h1:has-text('Waiting for approval')");
 await rc.close();
 step("restored: they can sign in again and wait for access");
 
+// An account made without an invite (for example in the Supabase dashboard) waits for
+// approval too: it's in the approval card, and approving gives it roles.
+sql("insert into auth.users (email, last_sign_in_at) values ('drew.walkin@example.test', now())");
+await page.reload();
+await page.waitForSelector(".card:has(h2:has-text('Waiting for approval')) tr:has-text('drew.walkin@example.test'):has-text('None, not invited')");
+must(await page.locator(".toolbar ~ .tw tr:has-text('drew.walkin@example.test'), .card:not(:has(h2:has-text('Waiting'))) > .tw tr:has-text('drew.walkin')").count() === 0, "waiting user also in the main list");
+await page.screenshot({ path: out("w18-waiting-uninvited") });
+await page.click("tr:has-text('drew.walkin@example.test') button:has-text('Approve')");
+await page.waitForSelector(".modal:has-text(\"weren't invited\")");
+await page.click(".modal label:has-text('Viewer') input");
+await page.click(".modal button:has-text('Approve')");
+await page.waitForSelector(".modal", { state: "detached" });
+must(sql("select is_active::text from profiles where email = 'drew.walkin@example.test'") === "true", "not activated");
+must(sql("select string_agg(role_id, ',') from user_roles ur join profiles p on p.id = ur.user_id where p.email = 'drew.walkin@example.test'") === "viewer", "role not given");
+step("an account made without an invite showed in the approval card and was approved");
+
 console.log("ERRORS wo", errors.length ? errors : "none");
 if (errors.length) process.exitCode = 1;
 await browser.close();

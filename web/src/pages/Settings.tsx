@@ -33,7 +33,10 @@ export function SettingsPage() {
 
 // ---------------- users ----------------
 type Invite = { id: string; email: string; full_name: string; roles: string[]; user_id: string | null; invited_by_name: string | null;
-  invited_at: string; last_sent_at: string | null; send_count: number; last_error: string | null; accepted: boolean };
+  invited_at: string; last_sent_at: string | null; send_count: number; last_error: string | null; accepted: boolean;
+  /** Waiting without an invite (an account made another way): approve by user, turn down by removing. */
+  direct?: boolean };
+type Waiting = { id: string; email: string; full_name: string; job_title: string | null; created_at: string; last_sign_in_at: string | null };
 
 function Users() {
   const toast = useToast();
@@ -44,16 +47,20 @@ function Users() {
   const [show, setShow] = useState<"all" | "waiting" | "removed">("all");
   const [restoring, setRestoring] = useState<Profile | null>(null);
   const { data, error, loading, reload } = useLoad(async () => {
-    const [people, roles, ur, depts, invites] = await Promise.all([
+    const [people, roles, ur, depts, invites, waiting] = await Promise.all([
       loadPeople(),
       q<Role[]>(db.from("roles").select("id,name,description,company_wide").order("name")),
       q<{ user_id: string; role_id: string }[]>(db.from("user_roles").select("user_id,role_id")),
       q<Department[]>(db.from("departments").select("*").order("name")),
       rpc<Invite[]>("admin_invites"),
+      rpc<Waiting[]>("waiting_users"),
     ]);
     const byUser: Record<string, string[]> = {};
     for (const r of ur) (byUser[r.user_id] ||= []).push(r.role_id);
-    return { people: Object.values(people), roles, byUser, depts, invites };
+    // People waiting without an invite join the approval card, shaped like an accepted invite.
+    const direct: Invite[] = waiting.map((w) => ({ id: `u:${w.id}`, email: w.email, full_name: w.full_name || w.email, roles: [], user_id: w.id,
+      invited_by_name: null, invited_at: w.created_at, last_sent_at: null, send_count: 0, last_error: null, accepted: true, direct: true }));
+    return { people: Object.values(people), roles, byUser, depts, invites: [...invites, ...direct] };
   }, []);
   if (loading && !data) return <Loading />;
   if (error || !data) return <ErrorBox msg={error || ""} retry={reload} />;
@@ -68,15 +75,15 @@ function Users() {
   return (
     <div className="stack">
       {ready.length > 0 && <div className="card">
-        <div className="card-h"><h2>Waiting for approval</h2><div className="acts"><span className="faint" style={{ fontSize: 12.5 }}>Accepted the invitation and chose a password</span></div></div>
+        <div className="card-h"><h2>Waiting for approval</h2><div className="acts"><span className="faint" style={{ fontSize: 12.5 }}>Signed in and waiting for access</span></div></div>
         <div className="tw"><table className="t cards">
-          <thead><tr><th>Name</th><th>Email</th><th>Roles asked for</th><th>Invited</th><th><span className="sr">Actions</span></th></tr></thead>
+          <thead><tr><th>Name</th><th>Email</th><th>Roles asked for</th><th>Since</th><th><span className="sr">Actions</span></th></tr></thead>
           <tbody>{ready.map((i) => (
             <tr key={i.id}>
               <td data-l="Name">{i.full_name}</td>
               <td data-l="Email" className="desc">{i.email}</td>
-              <td data-l="Roles asked for">{i.roles.map((r) => roleName[r] || r).join(", ")}</td>
-              <td data-l="Invited">{fdate(i.invited_at)}{i.invited_by_name && <div className="faint" style={{ fontSize: 12 }}>by {i.invited_by_name}</div>}</td>
+              <td data-l="Roles asked for">{i.direct ? <span className="faint">None, not invited</span> : i.roles.map((r) => roleName[r] || r).join(", ")}</td>
+              <td data-l="Since">{fdate(i.invited_at)}{i.invited_by_name && <div className="faint" style={{ fontSize: 12 }}>invited by {i.invited_by_name}</div>}</td>
               <td className="r" style={{ whiteSpace: "nowrap" }}>
                 <button className="btn pri sm" onClick={() => setApproving(i)}>Approve</button>{" "}
                 <button className="btn sm ghost" onClick={() => setCancelling(i)}>Turn down</button></td>
@@ -142,10 +149,16 @@ function Users() {
       {cancelling && <Modal title={cancelling.accepted ? `Turn down ${cancelling.full_name}` : `Cancel the invite to ${cancelling.email}`} onClose={() => setCancelling(null)}
         footer={<><button className="btn" onClick={() => setCancelling(null)}>Back</button>
           <button className="btn danger" onClick={async () => {
-            try { await rpc("cancel_user_invite", { p_invite: cancelling.id }); toast(cancelling.accepted ? "Turned down" : "Invite cancelled"); setCancelling(null); reload(); }
+            try {
+              if (cancelling.direct) await edgeFn("remove-user", { action: "remove", user_id: cancelling.user_id, reason: "Turned down" });
+              else await rpc("cancel_user_invite", { p_invite: cancelling.id });
+              toast(cancelling.accepted ? "Turned down" : "Invite cancelled"); setCancelling(null); reload();
+            }
             catch (e) { toast(errText(e), true); }
           }}>{cancelling.accepted ? "Turn down" : "Cancel invite"}</button></>}>
-        <p style={{ margin: 0 }}>Their account stays inactive with no roles, so they can't see anything. You can invite them again later.</p>
+        <p style={{ margin: 0 }}>{cancelling.direct
+          ? "They can't sign in any more, and they move to the Removed list. You can restore them from there."
+          : "Their account stays inactive with no roles, so they can't see anything. You can invite them again later."}</p>
       </Modal>}
       {approving && <ApproveForm invite={approving} roles={data.roles} onClose={() => setApproving(null)}
         onDone={() => { toast(`${approving.full_name} approved`); setApproving(null); reload(); }} />}
@@ -183,13 +196,17 @@ function ApproveForm({ invite, roles, onClose, onDone }: { invite: Invite; roles
   const run = async () => {
     if (sel.length === 0) { setErr("Choose at least one role."); return; }
     setBusy(true); setErr("");
-    try { await rpc("approve_user_invite", { p_invite: invite.id, p_roles: sel }); onDone(); }
+    try {
+      if (invite.direct) await rpc("approve_user", { p_user: invite.user_id, p_roles: sel });
+      else await rpc("approve_user_invite", { p_invite: invite.id, p_roles: sel });
+      onDone();
+    }
     catch (e) { setErr(errText(e)); } finally { setBusy(false); }
   };
   return (
     <Modal title={`Approve ${invite.full_name}`} onClose={onClose} wide
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy} onClick={run}>{busy ? "Approving" : "Approve"}</button></>}>
-      <p className="muted" style={{ marginTop: 0 }}>{invite.email} gets access with these roles and an email saying they can sign in. The roles from the invite are ticked; change them if needed.</p>
+      <p className="muted" style={{ marginTop: 0 }}>{invite.email} gets access with these roles and an email saying they can sign in. {invite.direct ? "They weren't invited, so choose their roles." : "The roles from the invite are ticked; change them if needed."}</p>
       <div className="grid g2" style={{ gap: 8 }}>
         {roles.map((r) => (
           <label key={r.id} className="check" style={{ alignItems: "flex-start" }}>
